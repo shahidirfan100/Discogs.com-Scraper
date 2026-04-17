@@ -39,14 +39,14 @@
     "fetch_release_details": {
       "title": "Fetch release details",
       "type": "boolean",
-      "description": "If enabled, fetches full release details per item. Disable for much faster runs.",
+      "description": "If enabled, fetches full release details per item. For large search runs, this may be auto-disabled internally to keep the run stable and fast.",
       "default": false,
       "editor": "checkbox"
     },
     "fetch_marketplace_stats": {
       "title": "Fetch marketplace stats",
       "type": "boolean",
-      "description": "If enabled, fetches extra marketplace stats per release. Disable for faster runs.",
+      "description": "If enabled, fetches extra marketplace stats per release. For large search runs, this may be auto-disabled internally to keep the run stable and fast.",
       "default": false,
       "editor": "checkbox"
     },

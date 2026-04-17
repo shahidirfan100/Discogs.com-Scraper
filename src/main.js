@@ -6,7 +6,9 @@ const DEFAULT_RESULTS_WANTED = 20;
 const DEFAULT_MAX_PAGES = 10;
 const MAX_PER_PAGE = 50;
 const REQUEST_TIMEOUT_MS = 30000;
-const DETAIL_CONCURRENCY = 24;
+const FAST_CONCURRENCY = 32;
+const STATS_CONCURRENCY = 12;
+const DETAIL_CONCURRENCY = 8;
 const URL_SEARCH_ALLOWED_PARAMS = [
     'q',
     'artist',
@@ -443,7 +445,7 @@ async function run() {
         results_wanted: resultsWantedRaw = DEFAULT_RESULTS_WANTED,
         max_pages: maxPagesRaw = DEFAULT_MAX_PAGES,
         fetch_release_details: fetchReleaseDetailsInput = false,
-        fetch_marketplace_stats: fetchMarketplaceStats = false,
+        fetch_marketplace_stats: fetchMarketplaceStatsInput = false,
         proxyConfiguration: proxyConfigurationInput,
     } = input;
 
@@ -451,9 +453,25 @@ async function run() {
     const maxPages = normalizePositiveInt(maxPagesRaw, DEFAULT_MAX_PAGES);
     const selectedUrl = pickFirstUrl(input);
     const mode = parseDiscogsMode(selectedUrl, keyword);
-    const fetchReleaseDetails = mode.mode === 'release' || mode.mode === 'master'
+    let fetchReleaseDetails = mode.mode === 'release'
         ? true
         : Boolean(fetchReleaseDetailsInput);
+    let fetchMarketplaceStats = Boolean(fetchMarketplaceStatsInput);
+
+    const isSearchLikeMode = mode.mode === 'keyword' || mode.mode === 'url_search' || mode.mode === 'master';
+    const isHighVolume = resultsWanted > 100 || maxPages > 5;
+
+    if (isSearchLikeMode && isHighVolume) {
+        if (fetchReleaseDetails) {
+            fetchReleaseDetails = false;
+            log.warning('Auto-disabled release detail fetch for high-volume search mode to keep runs fast and reliable');
+        }
+
+        if (fetchMarketplaceStats) {
+            fetchMarketplaceStats = false;
+            log.warning('Auto-disabled marketplace stats fetch for high-volume search mode to keep runs fast and reliable');
+        }
+    }
 
     const proxyConfiguration = proxyConfigurationInput
         ? await Actor.createProxyConfiguration(proxyConfigurationInput)
@@ -517,13 +535,23 @@ async function run() {
     let pushed = 0;
 
     let statsMisses = 0;
-    let releaseFailures = 0;
-    const chunks = chunkArray(uniqueCandidates, DETAIL_CONCURRENCY);
-    log.info(`Processing ${chunks.length} chunk(s) with concurrency ${DETAIL_CONCURRENCY}`);
+    let detailFallbacks = 0;
+
+    let effectiveConcurrency = FAST_CONCURRENCY;
+    if (fetchMarketplaceStats) {
+        effectiveConcurrency = STATS_CONCURRENCY;
+    }
+    if (fetchReleaseDetails) {
+        effectiveConcurrency = DETAIL_CONCURRENCY;
+    }
+
+    const chunks = chunkArray(uniqueCandidates, effectiveConcurrency);
+    log.info(`Processing ${chunks.length} chunk(s) with concurrency ${effectiveConcurrency}`);
 
     for (let i = 0; i < chunks.length; i++) {
         const chunk = chunks[i];
         let chunkStatsMisses = 0;
+        let chunkDetailFallbacks = 0;
 
         const settledChunk = await Promise.allSettled(
             chunk.map(async (candidate) => {
@@ -549,16 +577,29 @@ async function run() {
                 }
 
                 const releaseEndpoint = `https://api.discogs.com/releases/${candidate.releaseId}`;
-                const releaseData = await fetchJson(releaseEndpoint, proxyConfiguration);
+                try {
+                    const releaseData = await fetchJson(releaseEndpoint, proxyConfiguration);
 
-                return mapReleaseRecord({
-                    modeContext: mode.mode,
-                    sourceUrl: mode.sourceUrl,
-                    keyword: mode.keyword,
-                    summary: candidate.summary,
-                    releaseData,
-                    statsData,
-                });
+                    return mapReleaseRecord({
+                        modeContext: mode.mode,
+                        sourceUrl: mode.sourceUrl,
+                        keyword: mode.keyword,
+                        summary: candidate.summary,
+                        releaseData,
+                        statsData,
+                    });
+                } catch {
+                    // Fallback keeps dataset output stable even when release detail endpoint is throttled.
+                    chunkDetailFallbacks++;
+                    return mapSummaryRecord({
+                        modeContext: mode.mode,
+                        sourceUrl: mode.sourceUrl,
+                        keyword: mode.keyword,
+                        summary: candidate.summary,
+                        releaseId: candidate.releaseId,
+                        statsData,
+                    });
+                }
             }),
         );
 
@@ -566,8 +607,6 @@ async function run() {
         for (const result of settledChunk) {
             if (result.status === 'fulfilled') {
                 mappedChunk.push(result.value);
-            } else {
-                releaseFailures++;
             }
         }
 
@@ -578,6 +617,7 @@ async function run() {
         }
 
         statsMisses += chunkStatsMisses;
+        detailFallbacks += chunkDetailFallbacks;
 
         if ((i + 1) % 3 === 0 || i === chunks.length - 1) {
             log.info(`Progress: ${pushed}/${uniqueCandidates.length} saved`);
@@ -588,8 +628,8 @@ async function run() {
         log.info(`Marketplace stats were unavailable for ${statsMisses} releases`);
     }
 
-    if (releaseFailures > 0) {
-        log.warning(`Failed to process ${releaseFailures} releases`);
+    if (detailFallbacks > 0) {
+        log.warning(`Release detail fetch failed for ${detailFallbacks} releases; summary fallback was used`);
     }
 
     if (pushed === 0) {
