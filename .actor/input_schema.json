@@ -1,65 +1,56 @@
 {
-  "title": "Discogs Sell List Scraper",
-  "description": "Collect release and marketplace availability data from Discogs using either a Discogs URL or a keyword.",
-  "type": "object",
-  "schemaVersion": 1,
-  "properties": {
-    "url": {
-      "title": "URL",
-      "type": "string",
-      "description": "Discogs URL to scrape. Supports /sell/list (with or without filters), sell/list with IDs, release URLs, and master URLs.",
-      "editor": "textfield",
-      "prefill": "https://www.discogs.com/sell/list?master_id=1182241"
+    "title": "Discogs Sell List Scraper",
+    "description": "Collect release and marketplace availability data from Discogs using either a Discogs URL or a keyword.",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "url": {
+            "title": "URL",
+            "type": "string",
+            "description": "Discogs URL to scrape. Supports /sell/list (with or without filters), sell/list with IDs, release URLs, and master URLs.",
+            "editor": "textfield",
+            "prefill": "https://www.discogs.com/sell/list?master_id=1182241"
+        },
+        "keyword": {
+            "title": "Keyword",
+            "type": "string",
+            "description": "Keyword to search Discogs releases when URL is not provided.",
+            "editor": "textfield",
+            "prefill": "nirvana"
+        },
+        "results_wanted": {
+            "title": "Results wanted",
+            "type": "integer",
+            "description": "Maximum number of records to save.",
+            "minimum": 1,
+            "default": 20,
+            "prefill": 20,
+            "editor": "number"
+        },
+        "max_pages": {
+            "title": "Max pages",
+            "type": "integer",
+            "description": "Maximum number of API pages to process.",
+            "minimum": 1,
+            "default": 10,
+            "prefill": 10,
+            "editor": "number"
+        },
+        "fetch_release_details": {
+            "title": "Fetch release details",
+            "type": "boolean",
+            "description": "If enabled, fetches full release details per item. For large search runs, this may be auto-disabled internally to keep the run stable and fast.",
+            "default": false,
+            "editor": "checkbox"
+        },
+        "fetch_marketplace_stats": {
+            "title": "Fetch marketplace stats",
+            "type": "boolean",
+            "description": "If enabled, fetches extra marketplace stats per release. For large search runs, this may be auto-disabled internally to keep the run stable and fast.",
+            "default": false,
+            "editor": "checkbox"
+        }
     },
-    "keyword": {
-      "title": "Keyword",
-      "type": "string",
-      "description": "Keyword to search Discogs releases when URL is not provided.",
-      "editor": "textfield",
-      "prefill": "nirvana"
-    },
-    "results_wanted": {
-      "title": "Results wanted",
-      "type": "integer",
-      "description": "Maximum number of records to save.",
-      "minimum": 1,
-      "default": 20,
-      "prefill": 20,
-      "editor": "number"
-    },
-    "max_pages": {
-      "title": "Max pages",
-      "type": "integer",
-      "description": "Maximum number of API pages to process.",
-      "minimum": 1,
-      "default": 10,
-      "prefill": 10,
-      "editor": "number"
-    },
-    "fetch_release_details": {
-      "title": "Fetch release details",
-      "type": "boolean",
-      "description": "If enabled, fetches full release details per item. For large search runs, this may be auto-disabled internally to keep the run stable and fast.",
-      "default": false,
-      "editor": "checkbox"
-    },
-    "fetch_marketplace_stats": {
-      "title": "Fetch marketplace stats",
-      "type": "boolean",
-      "description": "If enabled, fetches extra marketplace stats per release. For large search runs, this may be auto-disabled internally to keep the run stable and fast.",
-      "default": false,
-      "editor": "checkbox"
-    },
-    "proxyConfiguration": {
-      "title": "Proxy configuration",
-      "type": "object",
-      "description": "Use Apify Proxy for reliable production runs.",
-      "editor": "proxy",
-      "default": {
-        "useApifyProxy": false
-      }
-    }
-  },
-  "required": [],
-  "additionalProperties": false
+    "required": [],
+    "additionalProperties": false
 }

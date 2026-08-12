@@ -29,17 +29,14 @@ const URL_SEARCH_ALLOWED_PARAMS = [
 
 await Actor.init();
 
-async function fetchJson(url, proxyConfiguration, maxRetries = 3) {
+async function fetchJson(url, maxRetries = 3) {
     let lastError;
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        const proxyUrl = proxyConfiguration ? await proxyConfiguration.newUrl() : undefined;
-
         try {
             const response = await gotScraping({
                 url,
                 method: 'GET',
-                proxyUrl,
                 timeout: { request: REQUEST_TIMEOUT_MS },
                 throwHttpErrors: false,
                 retry: { limit: 0 },
@@ -181,7 +178,7 @@ function parseDiscogsMode(rawUrl, keyword) {
     );
 }
 
-async function fetchKeywordCandidates({ keyword, resultsWanted, maxPages, proxyConfiguration }) {
+async function fetchKeywordCandidates({ keyword, resultsWanted, maxPages }) {
     const candidates = [];
 
     for (let page = 1; page <= maxPages && candidates.length < resultsWanted; page++) {
@@ -197,7 +194,7 @@ async function fetchKeywordCandidates({ keyword, resultsWanted, maxPages, proxyC
         if (page === 1 || page % 5 === 0) {
             log.info(`Scanning keyword page ${page}`);
         }
-        const payload = await fetchJson(endpoint, proxyConfiguration);
+        const payload = await fetchJson(endpoint);
         const items = Array.isArray(payload?.results) ? payload.results : [];
 
         if (!items.length) break;
@@ -216,7 +213,7 @@ async function fetchKeywordCandidates({ keyword, resultsWanted, maxPages, proxyC
     return candidates;
 }
 
-async function fetchUrlSearchCandidates({ filters, resultsWanted, maxPages, proxyConfiguration }) {
+async function fetchUrlSearchCandidates({ filters, resultsWanted, maxPages }) {
     const candidates = [];
 
     for (let page = 1; page <= maxPages && candidates.length < resultsWanted; page++) {
@@ -235,7 +232,7 @@ async function fetchUrlSearchCandidates({ filters, resultsWanted, maxPages, prox
         if (page === 1 || page % 5 === 0) {
             log.info(`Scanning URL-filtered page ${page}`);
         }
-        const payload = await fetchJson(endpoint, proxyConfiguration);
+        const payload = await fetchJson(endpoint);
         const items = Array.isArray(payload?.results) ? payload.results : [];
 
         if (!items.length) break;
@@ -254,7 +251,7 @@ async function fetchUrlSearchCandidates({ filters, resultsWanted, maxPages, prox
     return candidates;
 }
 
-async function fetchMasterCandidates({ masterId, resultsWanted, maxPages, proxyConfiguration }) {
+async function fetchMasterCandidates({ masterId, resultsWanted, maxPages }) {
     const candidates = [];
 
     for (let page = 1; page <= maxPages && candidates.length < resultsWanted; page++) {
@@ -264,7 +261,7 @@ async function fetchMasterCandidates({ masterId, resultsWanted, maxPages, proxyC
             log.info(`Scanning master versions page ${page}`);
         }
 
-        const payload = await fetchJson(endpoint, proxyConfiguration);
+        const payload = await fetchJson(endpoint);
         const versions = Array.isArray(payload?.versions) ? payload.versions : [];
 
         if (!versions.length) break;
@@ -292,9 +289,7 @@ function compactDeep(value) {
     }
 
     if (Array.isArray(value)) {
-        const next = value
-            .map((item) => compactDeep(item))
-            .filter((item) => item !== undefined);
+        const next = value.map((item) => compactDeep(item)).filter((item) => item !== undefined);
         return next.length ? next : undefined;
     }
 
@@ -377,8 +372,14 @@ function mapReleaseRecord({ modeContext, sourceUrl, keyword, summary, releaseDat
         lowest_price_value: lowestPriceValue,
         lowest_price_currency: lowestPriceCurrency,
         blocked_from_sale: statsData?.blocked_from_sale ?? releaseData?.blocked_from_sale,
-        community_have: releaseData?.community?.have ?? releaseData?.community?.in_collection ?? summary?.stats?.community?.in_collection,
-        community_want: releaseData?.community?.want ?? releaseData?.community?.in_wantlist ?? summary?.stats?.community?.in_wantlist,
+        community_have:
+            releaseData?.community?.have ??
+            releaseData?.community?.in_collection ??
+            summary?.stats?.community?.in_collection,
+        community_want:
+            releaseData?.community?.want ??
+            releaseData?.community?.in_wantlist ??
+            summary?.stats?.community?.in_wantlist,
         community_rating_average: releaseData?.community?.rating?.average,
         community_rating_count: releaseData?.community?.rating?.count,
         data_quality: releaseData?.data_quality,
@@ -446,16 +447,13 @@ async function run() {
         max_pages: maxPagesRaw = DEFAULT_MAX_PAGES,
         fetch_release_details: fetchReleaseDetailsInput = false,
         fetch_marketplace_stats: fetchMarketplaceStatsInput = false,
-        proxyConfiguration: proxyConfigurationInput,
     } = input;
 
     const resultsWanted = normalizePositiveInt(resultsWantedRaw, DEFAULT_RESULTS_WANTED);
     const maxPages = normalizePositiveInt(maxPagesRaw, DEFAULT_MAX_PAGES);
     const selectedUrl = pickFirstUrl(input);
     const mode = parseDiscogsMode(selectedUrl, keyword);
-    let fetchReleaseDetails = mode.mode === 'release'
-        ? true
-        : Boolean(fetchReleaseDetailsInput);
+    let fetchReleaseDetails = mode.mode === 'release' ? true : Boolean(fetchReleaseDetailsInput);
     let fetchMarketplaceStats = Boolean(fetchMarketplaceStatsInput);
 
     const isSearchLikeMode = mode.mode === 'keyword' || mode.mode === 'url_search' || mode.mode === 'master';
@@ -464,18 +462,18 @@ async function run() {
     if (isSearchLikeMode && isHighVolume) {
         if (fetchReleaseDetails) {
             fetchReleaseDetails = false;
-            log.warning('Auto-disabled release detail fetch for high-volume search mode to keep runs fast and reliable');
+            log.warning(
+                'Auto-disabled release detail fetch for high-volume search mode to keep runs fast and reliable',
+            );
         }
 
         if (fetchMarketplaceStats) {
             fetchMarketplaceStats = false;
-            log.warning('Auto-disabled marketplace stats fetch for high-volume search mode to keep runs fast and reliable');
+            log.warning(
+                'Auto-disabled marketplace stats fetch for high-volume search mode to keep runs fast and reliable',
+            );
         }
     }
-
-    const proxyConfiguration = proxyConfigurationInput
-        ? await Actor.createProxyConfiguration(proxyConfigurationInput)
-        : undefined;
 
     const candidates = [];
 
@@ -486,7 +484,6 @@ async function run() {
             masterId: mode.masterId,
             resultsWanted,
             maxPages,
-            proxyConfiguration,
         });
         candidates.push(...masterCandidates);
     } else if (mode.mode === 'url_search') {
@@ -494,7 +491,6 @@ async function run() {
             filters: mode.filters,
             resultsWanted,
             maxPages,
-            proxyConfiguration,
         });
         candidates.push(...urlCandidates);
     } else {
@@ -502,7 +498,6 @@ async function run() {
             keyword: mode.keyword,
             resultsWanted,
             maxPages,
-            proxyConfiguration,
         });
         candidates.push(...keywordCandidates);
     }
@@ -559,7 +554,7 @@ async function run() {
 
                 let statsData = {};
                 if (fetchMarketplaceStats) {
-                    statsData = await fetchJson(statsEndpoint, proxyConfiguration).catch(() => {
+                    statsData = await fetchJson(statsEndpoint).catch(() => {
                         chunkStatsMisses++;
                         return {};
                     });
@@ -578,7 +573,7 @@ async function run() {
 
                 const releaseEndpoint = `https://api.discogs.com/releases/${candidate.releaseId}`;
                 try {
-                    const releaseData = await fetchJson(releaseEndpoint, proxyConfiguration);
+                    const releaseData = await fetchJson(releaseEndpoint);
 
                     return mapReleaseRecord({
                         modeContext: mode.mode,
@@ -633,7 +628,7 @@ async function run() {
     }
 
     if (pushed === 0) {
-        throw new Error('No records were saved. Adjust the URL filters, keyword, proxy settings, or enable fewer restrictive filters.');
+        throw new Error('No records were saved. Adjust the URL filters, keyword, or enable fewer restrictive filters.');
     }
 
     log.info(`Done. Saved ${pushed} release records.`);
