@@ -394,7 +394,13 @@ let exitCode = 0;
 try {
     const proxy = await createProxy(input.proxyConfiguration);
     browser = await chromium.launch({ headless: false, channel: 'chrome', proxy });
-    const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1366, height: 900 } });
+    const usesUnblocker = (input.proxyConfiguration?.apifyProxyGroups || []).includes('UNBLOCKER');
+    const context = await browser.newContext({
+        locale: 'en-US',
+        viewport: { width: 1366, height: 900 },
+        // Unblocker terminates TLS with its own certificate; residential and direct runs keep validation.
+        ignoreHTTPSErrors: usesUnblocker,
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(NAV_TIMEOUT_MS);
     await run(page, input);
