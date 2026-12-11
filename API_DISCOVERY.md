@@ -25,7 +25,8 @@
 - Query hashes change when Discogs deploys a new frontend. The Actor reads the current `main.<hash>.js` bundle from a release page and refreshes the hashes when the endpoint rejects the stored query ID.
 - Search pagination: `page` and `limit`. A limit of 50 returns 50 release IDs per page.
 - Request pacing: sequential browser calls. No parallel enrichment.
-- Proxy: optional Apify Residential or Unblocker when the cloud IP receives a challenge.
+- Proxy: Apify Residential is the default. The direct cloud IP reaches the search page but gets `403` on the GraphQL endpoint.
+- Unblocker terminates TLS with its own certificate and returned `ERR_TOO_MANY_RETRIES`; it is not the selected proxy.
 
 ## Response shape
 
@@ -99,6 +100,8 @@ Search pages use `page` and `limit`. The run stops at the requested record cap, 
 | Patchright + bundled Chromium     | headless | 403         | 0/5 200   |
 | Playwright Chromium               | headful  | 200         | 0/5 200   |
 | Node fetch / got-scraping / impit | HTTP     | 403         | 403       |
+| Apify cloud, direct IP            | headful  | 200         | 403       |
+| Apify cloud, Apify Residential    | headful  | 200         | 3/3 200   |
 
 ## Failure log
 
@@ -106,3 +109,4 @@ Search pages use `page` and `limit`. The run stops at the requested record cap, 
 - 2026-12-11 | Direct page and JSON requests returned Cloudflare `403` | the site blocks plain HTTP and headless clients | switched to Patchright with headful system Chrome | 20 release pages and 20 GraphQL calls passed.
 - 2026-12-11 | A hardcoded GraphQL hash will break after a frontend deploy | persisted query IDs change with the bundle | added hash refresh from `main.<hash>.js` at runtime | a deliberately wrong hash refreshed and the run succeeded.
 - 2026-12-11 | Release mode could save ID-only rows | old code fell back to an empty summary | records are built from GraphQL data only; missing releases are skipped and the run fails if nothing is saved | nonexistent release ID exits 1.
+- 2026-12-11 | Cloud build 1.0.1 saved 0 records | the direct Apify IP loaded search but GraphQL returned 403 | defaulted runs to Apify Residential and handled Unblocker TLS termination; recorded that Unblocker still retries | build 1.0.4 with the default proxy saved 3 records in 36s.
