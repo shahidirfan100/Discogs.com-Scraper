@@ -1,13 +1,13 @@
 {
   "name": "discogs-com-scraper",
   "version": "1.0",
-  "description": "Discogs marketplace and release data scraper powered by Discogs APIs.",
+  "description": "Discogs marketplace and release data scraper.",
   "type": "module",
   "dependencies": {
     "apify": "^3.7.0",
-    "cheerio": "^1.2.0",
     "crawlee": "^3.16.0",
-    "got-scraping": "^4.2.1"
+    "patchright": "1.65.2",
+    "playwright": "1.65.1"
   },
   "devDependencies": {
     "@apify/eslint-config": "^1.0.0",
@@ -22,7 +22,7 @@
     "format:check": "prettier --check .",
     "lint": "eslint",
     "lint:fix": "eslint --fix",
-    "test": "echo \"No tests configured\""
+    "test": "vitest run"
   },
   "author": "Shahid Irfan",
   "license": "ISC"

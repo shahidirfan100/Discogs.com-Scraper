@@ -1,64 +1,108 @@
 # API Discovery
 
 ## Target
-- URL: https://www.discogs.com/sell/list
-- Goal: Replace HTML/browser extraction with direct JSON API collection.
 
-## Discovery Process
+- URL: https://www.discogs.com
+- Goal: collect release, master version, and marketplace data without a Discogs account or personal token.
 
-### 1. URLScan analysis
-- URLScan search query used:
-  - `task.url:"https://www.discogs.com/sell/list"`
-- Working public scan:
-  - `https://urlscan.io/api/v1/result/0197e659-1dee-72df-9e17-439c6dc68e80/`
-- Observation:
-  - Captured requests were mostly static assets and tracking resources.
-  - No replayable hidden listing JSON endpoint was exposed from that scan.
+## Selected API (primary)
 
-### 2. Direct endpoint probing
-- `https://api.discogs.com/marketplace/search?...`
-  - Result: `You must authenticate to access this resource.`
-  - Rejected for public actor reliability because it requires user auth.
-- `https://api.discogs.com/database/search?type=release&q=<keyword>&page=<n>&per_page=<n>`
-  - Result: Works without auth and returns paginated JSON release candidates.
-- `https://api.discogs.com/masters/<master_id>/versions?page=<n>&per_page=<n>`
-  - Result: Works without auth and maps cleanly from `sell/list?master_id=...` URLs.
-- `https://api.discogs.com/releases/<release_id>`
-  - Result: Works without auth and returns rich release metadata.
-- `https://api.discogs.com/marketplace/stats/<release_id>`
-  - Result: Works without auth and returns active listing count and lowest price.
+- `GET https://www.discogs.com/search?type=release&limit=50&page=N&q=...` for keyword and filtered discovery.
+- `POST https://www.discogs.com/service/catalog/api/graphql` with persisted queries for release and master data.
+- `GET https://www.discogs.com/api/shop-page-api/market/release/{id}` for live listing count and price range.
+- `GET https://www.discogs.com/release/{id}` for community have, want, and rating counts.
 
-## Selected API
-- Endpoint family:
-  - `GET /database/search` (keyword mode)
-  - `GET /masters/{master_id}/versions` (sell-list master URL mode)
-  - `GET /releases/{release_id}` (record enrichment)
-  - `GET /marketplace/stats/{release_id}` (marketplace metrics)
-- Auth:
-  - None required for selected endpoints.
-- Pagination:
-  - `page` and `per_page` supported for search and master versions endpoints.
-- Why selected:
-  - Publicly accessible, stable JSON, pagination support, and rich metadata.
+## Request contract
 
-## Candidate Scoring
+- Client: Patchright with system Chrome, headful. The Apify Playwright Chrome image provides Chrome and Xvfb.
+- Required browser state: a normal Discogs page visit before the same-origin JSON calls. The homepage or a search page is enough.
+- GraphQL operation `InitialReleaseData`:
+    - variables: `{ "discogsId": <release id> }`
+    - persisted hash: `a3538830a7c3878aed727402b3b9fd6217b962d706d72ad50092d893fcd1335a`
+- GraphQL operation `MasterReleaseVersionsSearch`:
+    - variables: `{ "discogsId": <master id>, "search": "", "countries": [], "formats": [], "labelIds": [], "years": [] }`
+    - persisted hash: `7507b4cfe8a15cf850dcb2ea2773caf0fcaed35c63f7a8c02c98bd28313870b6`
+- Query hashes change when Discogs deploys a new frontend. The Actor reads the current `main.<hash>.js` bundle from a release page and refreshes the hashes when the endpoint rejects the stored query ID.
+- Search pagination: `page` and `limit`. A limit of 50 returns 50 release IDs per page.
+- Request pacing: sequential browser calls. No parallel enrichment.
+- Proxy: optional Apify Residential or Unblocker when the cloud IP receives a challenge.
 
-| Candidate | JSON | Fields | No Auth | Pagination | Score |
-|---|---:|---:|---:|---:|---:|
-| Marketplace Search (`/marketplace/search`) | 30 | 25 | 0 | 15 | 70 (Rejected: auth required) |
-| Database Search (`/database/search`) | 30 | 25 | 20 | 15 | 90 |
-| Master Versions (`/masters/{id}/versions`) | 30 | 25 | 20 | 15 | 90 |
-| Release Details (`/releases/{id}`) | 30 | 25 | 20 | 0 | 75 |
-| Marketplace Stats (`/marketplace/stats/{id}`) | 30 | 10 | 20 | 0 | 60 |
+## Response shape
 
-## Final Implementation Strategy
-- URL input mode:
-  - `sell/list?master_id=...` -> `/masters/{id}/versions` then per-release enrich.
-  - `sell/list?release_id=...` or `/release/{id}` -> direct per-release enrich.
-  - `/master/{id}` -> `/masters/{id}/versions` then per-release enrich.
-- Keyword mode:
-  - `/database/search` -> per-release enrich.
-- Enrichment:
-  - Merge `/releases/{id}` and `/marketplace/stats/{id}`.
-- Output quality:
-  - Remove null/undefined/empty-string fields before dataset push.
+GraphQL release fields used:
+
+| Field                                                   | Use                           |
+| ------------------------------------------------------- | ----------------------------- |
+| `discogsId`, `title`, `siteUrl`, `released`, `country`  | Core identity and dates       |
+| `primaryArtists[].displayName`                          | `artists`                     |
+| `labels[].label.name`, `labels[].catalogNumber`         | `labels`, `catno`             |
+| `formats[]` (`name`, `description`, `text`, `quantity`) | `formats`, `format_quantity`  |
+| `genres`, `styles`, `blockedFromSale`, `dataQuality`    | Classification and sale state |
+| `masterRelease.discogsId`                               | `master_id`                   |
+| `images.edges[].node.tiny/fullsize.sourceUrl`           | `thumb`, `cover_image`        |
+
+Shop API response:
+
+```json
+{
+    "artistName": "Rick Astley",
+    "currency": "USD",
+    "format": "Vinyl",
+    "listingsCount": 118,
+    "priceRangeMax": 99999,
+    "priceRangeMin": 1,
+    "reason": null,
+    "thumbnailUrl": "https://i.discogs.com/...",
+    "title": "Never Gonna Give You Up"
+}
+```
+
+Release page community text:
+
+```text
+Statistics Have: 4,203 Want: 596 Avg Rating: 3.88 / 5 Ratings: 252
+```
+
+## Pagination
+
+Search pages use `page` and `limit`. The run stops at the requested record cap, an empty page, or `max_pages`. Master versions come back in one GraphQL response; the Actor caps the list at `results_wanted`.
+
+## Field mapping
+
+| Dataset field                                                                            | Source                          |
+| ---------------------------------------------------------------------------------------- | ------------------------------- |
+| `release_id`, `master_id`, `title`, `released`, `country`, `genres`, `styles`            | GraphQL release                 |
+| `artists`, `labels`, `catno`, `formats`, `format_quantity`                               | GraphQL release                 |
+| `year`                                                                                   | First four digits of `released` |
+| `num_for_sale`, `lowest_price_value`, `lowest_price_currency`                            | Shop API                        |
+| `community_have`, `community_want`, `community_rating_average`, `community_rating_count` | Release page text               |
+| `discogs_url`, `thumb`, `cover_image`                                                    | GraphQL release                 |
+| `release_api_url`                                                                        | Constructed from `release_id`   |
+
+## Rejected candidates
+
+- Official API (`api.discogs.com/database/search`, `/releases/{id}`, `/marketplace/stats/{id}`): every endpoint returns `401` without a personal token.
+- Plain HTTP page requests: Cloudflare returns `403 Just a moment...`.
+- Headless Patchright Chromium: search loaded, GraphQL and shop calls returned `403`.
+- Headful plain Playwright Chromium: search loaded, first GraphQL batch returned `403`.
+- Impit with Firefox profile: shop API returned `200` once, GraphQL and page requests returned `403`.
+- Public data dumps at `data.discogs.com`: monthly multi-gigabyte XML files, not usable for a per-run keyword search.
+- `/service/discovery/api/graphql`: returns `403 Unsupported query` for introspection and is Cloudflare-protected for direct HTTP.
+- Arbitrary GraphQL queries on the catalog endpoint: `403 No query ID given`; only persisted queries are accepted.
+
+## Transport matrix (2026-12-11)
+
+| Client                            | Mode     | Search page | GraphQL   |
+| --------------------------------- | -------- | ----------- | --------- |
+| Real Chrome via browser extension | headful  | 200         | 5/5 200   |
+| Patchright + system Chrome        | headful  | 200         | 20/20 200 |
+| Patchright + bundled Chromium     | headless | 403         | 0/5 200   |
+| Playwright Chromium               | headful  | 200         | 0/5 200   |
+| Node fetch / got-scraping / impit | HTTP     | 403         | 403       |
+
+## Failure log
+
+- 2026-12-11 | Actor saved no data | the official API returned `401 You must authenticate` on all four endpoints | replaced token-dependent API calls with public browser sources | local keyword, release, master, and URL-filter runs saved records.
+- 2026-12-11 | Direct page and JSON requests returned Cloudflare `403` | the site blocks plain HTTP and headless clients | switched to Patchright with headful system Chrome | 20 release pages and 20 GraphQL calls passed.
+- 2026-12-11 | A hardcoded GraphQL hash will break after a frontend deploy | persisted query IDs change with the bundle | added hash refresh from `main.<hash>.js` at runtime | a deliberately wrong hash refreshed and the run succeeded.
+- 2026-12-11 | Release mode could save ID-only rows | old code fell back to an empty summary | records are built from GraphQL data only; missing releases are skipped and the run fails if nothing is saved | nonexistent release ID exits 1.

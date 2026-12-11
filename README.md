@@ -6,56 +6,14 @@ Use the results to build release catalogs, compare supply and demand, research v
 
 ## Why use Discogs.com Scraper?
 
-- **Several discovery modes** - Start from one release, all versions of a master, a keyword, or URL search filters.
-- **Release catalog data** - Collect titles, artists, labels, catalog numbers, formats, genres, styles, countries, years, and release dates.
-- **Marketplace signals** - Optionally collect active listing counts, lowest listed prices, currencies, and sale availability.
-- **Community demand signals** - Use collection and wantlist counts, plus rating information when detailed release data is enabled.
-- **Controlled runs** - Set the maximum records and page depth for small tests or larger datasets.
-- **Automation-ready output** - Export the Apify dataset as JSON, CSV, Excel, XML, or another supported format, or connect it to an API, webhook, Google Sheets, Make, or Zapier.
+- Several discovery modes - Start from one release, all versions of a master, a keyword, or URL search filters.
+- Release catalog data - Collect titles, artists, labels, catalog numbers, formats, genres, styles, countries, years, and release dates.
+- Marketplace signals - Optionally collect active listing counts, lowest listed prices, currencies, and sale availability.
+- Community demand signals - Use collection and wantlist counts, plus rating information when detailed release data is enabled.
+- Controlled runs - Set the maximum records and page depth for small tests or larger datasets.
+- Automation-ready output - Export the Apify dataset as JSON, CSV, Excel, XML, or another supported format, or connect it to an API, webhook, Google Sheets, Make, or Zapier.
 
-## What data can you extract from Discogs?
-
-The fields available depend on the input mode and optional enrichment settings. Empty fields are removed before records are saved.
-
-| Field                      | Type    | Description                                                    |
-| -------------------------- | ------- | -------------------------------------------------------------- |
-| `query_mode`               | String  | Resolved mode: `keyword`, `master`, `release`, or `url_search` |
-| `source_url`               | String  | Input URL when a URL was supplied                              |
-| `keyword`                  | String  | Keyword used for discovery                                     |
-| `release_id`               | Integer | Discogs release identifier                                     |
-| `master_id`                | Integer | Discogs master identifier when available                       |
-| `title`                    | String  | Release title                                                  |
-| `artists`                  | Array   | Artist names when detailed release data is available           |
-| `artists_sort`             | String  | Discogs artist sort label                                      |
-| `year`                     | Integer | Release year                                                   |
-| `released`                 | String  | Discogs release date value                                     |
-| `released_formatted`       | String  | Human-readable release date                                    |
-| `country`                  | String  | Release country                                                |
-| `genres`                   | Array   | Genre tags                                                     |
-| `styles`                   | Array   | Style tags                                                     |
-| `labels`                   | Array   | Label names                                                    |
-| `catno`                    | String  | Catalog number                                                 |
-| `formats`                  | Array   | Format names and descriptions                                  |
-| `format_quantity`          | Integer | Number of media units                                          |
-| `num_for_sale`             | Integer | Current listing count when available                           |
-| `lowest_price_value`       | Number  | Lowest listed price when available                             |
-| `lowest_price_currency`    | String  | Currency for the lowest listed price                           |
-| `blocked_from_sale`        | Boolean | Whether the release is blocked from sale                       |
-| `community_have`           | Integer | Number of users who have the release                           |
-| `community_want`           | Integer | Number of users who want the release                           |
-| `community_rating_average` | Number  | Community rating average                                       |
-| `community_rating_count`   | Integer | Number of community ratings                                    |
-| `data_quality`             | String  | Discogs data-quality label when available                      |
-| `status`                   | String  | Discogs release status when available                          |
-| `discogs_url`              | String  | Public Discogs release URL                                     |
-| `release_api_url`          | String  | Canonical release data URL                                     |
-| `thumb`                    | String  | Thumbnail image URL                                            |
-| `cover_image`              | String  | Cover image URL                                                |
-| `date_added`               | String  | Date the release record was added                              |
-| `date_changed`             | String  | Date the release record was last changed                       |
-| `fetched_at`               | String  | ISO timestamp for the extraction                               |
-
-## How to use Discogs.com Scraper
+## How do you run Discogs.com Scraper?
 
 1. Open the Actor in Apify Console.
 2. Provide a supported Discogs URL or a keyword.
@@ -64,22 +22,23 @@ The fields available depend on the input mode and optional enrichment settings. 
 5. Run the Actor and inspect the dataset preview.
 6. Download the results or connect the dataset to your workflow.
 
-At least one of `url` or `keyword` must contain usable input. If both are supplied, a recognized URL takes precedence, except that a keyword can be used with a generic `/sell/list` URL that has no filters.
+No Discogs account or API token is required. At least one of `url` or `keyword` must contain usable input. If both are supplied, a recognized URL takes precedence, except that a keyword can be used with a generic `/sell/list` URL that has no filters.
 
-## Input Parameters
+## What inputs does it accept?
 
-| Parameter                 | Type    | Required | Default | Description                                                                                                                |
-| ------------------------- | ------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `url`                     | String  | No       | -       | Discogs URL. Supports release pages, master pages, `/sell/release/{id}`, and `/sell/list` URLs with IDs or search filters. |
-| `keyword`                 | String  | No       | -       | Search term used when no recognized URL mode is available.                                                                 |
-| `results_wanted`          | Integer | No       | `20`    | Maximum number of unique release records to save. Minimum: `1`.                                                            |
-| `max_pages`               | Integer | No       | `10`    | Maximum number of result pages to scan. Minimum: `1`.                                                                      |
-| `fetch_release_details`   | Boolean | No       | `false` | Fetch fuller release metadata for each result. Release URL runs fetch details automatically.                               |
-| `fetch_marketplace_stats` | Boolean | No       | `false` | Fetch listing count, lowest price, currency, and sale availability for each release.                                       |
+| Parameter                 | Type    | Required | Default | Description                                                                                                                      |
+| ------------------------- | ------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `url`                     | String  | No       | -       | Discogs URL. Supports release pages, master pages, `/sell/release/{id}`, and `/sell/list` or `/search` URLs with IDs or filters. |
+| `keyword`                 | String  | No       | -       | Search term used when no recognized URL mode is available.                                                                       |
+| `results_wanted`          | Integer | No       | `20`    | Maximum number of unique release records to save. Minimum: `1`.                                                                  |
+| `max_pages`               | Integer | No       | `10`    | Maximum number of result pages to scan. Minimum: `1`.                                                                            |
+| `fetch_release_details`   | Boolean | No       | `false` | Collect community have, want, and rating counts from each release page. Release URL runs enable it automatically.                |
+| `fetch_marketplace_stats` | Boolean | No       | `false` | Collect listing count, lowest price, and currency for each release.                                                              |
+| `proxyConfiguration`      | Object  | No       | -       | Optional proxy configuration for runs that need a different network route.                                                       |
 
 ### URL search filters
 
-Generic `https://www.discogs.com/sell/list` URLs can pass supported search parameters. The recognized filters are `q`, `artist`, `label`, `genre`, `style`, `country`, `year`, `format`, `catno`, `barcode`, `track`, `title`, `release_title`, `credit`, and `anv`.
+Generic `https://www.discogs.com/sell/list` and `https://www.discogs.com/search` URLs can pass supported search parameters. The recognized filters are `q`, `artist`, `label`, `genre`, `style`, `country`, `year`, `format`, `catno`, `barcode`, `track`, `title`, `release_title`, `credit`, and `anv`.
 
 For example, this URL searches for electronic releases by a specific artist and year:
 
@@ -87,7 +46,44 @@ For example, this URL searches for electronic releases by a specific artist and 
 https://www.discogs.com/sell/list?artist=Depeche+Mode&genre=Electronic&year=1987
 ```
 
-## Usage Examples
+## What data does it return?
+
+The fields available depend on the input mode and optional enrichment settings. Empty fields are removed before records are saved.
+
+| Field                      | Type    | Description                                                        |
+| -------------------------- | ------- | ------------------------------------------------------------------ |
+| `query_mode`               | String  | Resolved mode: `keyword`, `master`, `release`, or `url_search`     |
+| `source_url`               | String  | Input URL when a URL was supplied                                  |
+| `keyword`                  | String  | Keyword used for discovery                                         |
+| `release_id`               | Integer | Discogs release identifier                                         |
+| `master_id`                | Integer | Discogs master identifier when available                           |
+| `title`                    | String  | Release title                                                      |
+| `artists`                  | Array   | Artist names                                                       |
+| `year`                     | Integer | Release year                                                       |
+| `released`                 | String  | Discogs release date value                                         |
+| `country`                  | String  | Release country                                                    |
+| `genres`                   | Array   | Genre tags                                                         |
+| `styles`                   | Array   | Style tags                                                         |
+| `labels`                   | Array   | Label names                                                        |
+| `catno`                    | String  | Catalog number                                                     |
+| `formats`                  | Array   | Format names and descriptions                                      |
+| `format_quantity`          | Integer | Number of media units                                              |
+| `num_for_sale`             | Integer | Current listing count when available                               |
+| `lowest_price_value`       | Number  | Lowest listed price when available                                 |
+| `lowest_price_currency`    | String  | Currency for the lowest listed price                               |
+| `blocked_from_sale`        | Boolean | Whether the release is blocked from sale                           |
+| `community_have`           | Integer | Number of users who have the release when detailed data is enabled |
+| `community_want`           | Integer | Number of users who want the release when detailed data is enabled |
+| `community_rating_average` | Number  | Community rating average when detailed data is enabled             |
+| `community_rating_count`   | Integer | Number of community ratings when detailed data is enabled          |
+| `data_quality`             | String  | Discogs data-quality label when available                          |
+| `discogs_url`              | String  | Public Discogs release URL                                         |
+| `release_api_url`          | String  | Canonical release data URL                                         |
+| `thumb`                    | String  | Thumbnail image URL                                                |
+| `cover_image`              | String  | Cover image URL                                                    |
+| `fetched_at`               | String  | ISO timestamp for the extraction                                   |
+
+## Example runs
 
 ### Collect versions from a master
 
@@ -150,61 +146,64 @@ Use these flags for smaller research runs where complete metadata and marketplac
 }
 ```
 
-## Sample Output
+## Sample output
 
 This example shows a release run with marketplace statistics available. Fields can be omitted when the source does not provide them or when optional enrichment is disabled.
 
 ```json
 {
     "query_mode": "release",
-    "source_url": "https://www.discogs.com/release/249504-Rick-Astley-Never-Gonna-Give-You-Up",
+    "source_url": "https://www.discogs.com/release/249504",
     "release_id": 249504,
     "master_id": 96559,
     "title": "Never Gonna Give You Up",
     "artists": ["Rick Astley"],
-    "artists_sort": "Rick Astley",
     "year": 1987,
-    "released": "1987",
+    "released": "1987-07-00",
     "country": "UK",
     "genres": ["Electronic", "Pop"],
-    "styles": ["Synth-pop"],
-    "labels": ["RCA"],
-    "catno": "RCA 5010",
-    "formats": ["Vinyl - 7\""],
+    "styles": ["Euro-Disco"],
+    "labels": ["RCA", "BMG Records (UK) Ltd.", "Pete Waterman Ltd."],
+    "catno": "PB 41447",
+    "formats": ["Vinyl - 7\", 45 RPM, Single, Stereo - CBS Pressing"],
     "format_quantity": 1,
-    "num_for_sale": 104,
-    "lowest_price_value": 0.68,
+    "num_for_sale": 118,
+    "lowest_price_value": 1,
     "lowest_price_currency": "USD",
     "blocked_from_sale": false,
-    "community_have": 4008,
-    "community_want": 575,
-    "community_rating_average": 3.82,
-    "community_rating_count": 228,
+    "community_have": 4203,
+    "community_want": 596,
+    "community_rating_average": 3.88,
+    "community_rating_count": 252,
     "discogs_url": "https://www.discogs.com/release/249504-Rick-Astley-Never-Gonna-Give-You-Up",
     "release_api_url": "https://api.discogs.com/releases/249504",
-    "fetched_at": "2026-08-12T00:00:00.000Z"
+    "fetched_at": "2026-12-11T09:59:11.857Z"
 }
 ```
 
-## Tips for Best Results
+## What affects the results?
 
-- **Start small** - Test with 10 to 20 records before increasing the limit.
-- **Use the narrowest input** - A release URL is precise, a master URL finds versions, and a keyword is best for discovery.
-- **Use URL filters for targeted research** - Combine artist, label, genre, style, country, year, format, or catalog filters where appropriate.
-- **Reserve enrichment for focused runs** - Detailed release and marketplace requests add useful fields but can reduce throughput.
-- **Watch high-volume runs** - For search-like runs with more than 100 results or more than 5 pages, enrichment is automatically disabled to keep the run stable.
-- **Expect source-dependent fields** - Some releases do not publish ratings, images, marketplace counts, or complete metadata.
-- **Use schedules for monitoring** - Repeat a consistent query daily or weekly and compare listing counts and lowest prices over time.
+- Start small - Test with 10 to 20 records before increasing the limit.
+- Use the narrowest input - A release URL is precise, a master URL finds versions, and a keyword is best for discovery.
+- Use URL filters for targeted research - Combine artist, label, genre, style, country, year, format, or catalog filters where appropriate.
+- Reserve enrichment for focused runs - Detailed release and marketplace requests add useful fields but can reduce throughput.
+- Watch high-volume runs - For search-like runs with more than 100 records, enrichment is automatically disabled to keep the run practical.
+- Expect source-dependent fields - Some releases do not publish ratings, images, marketplace counts, or complete metadata.
+- Use schedules for monitoring - Repeat a consistent query daily or weekly and compare listing counts and lowest prices over time.
 
-## Integrations and Export Formats
+## How do you export or connect the data?
 
-- **Dataset exports** - Download JSON, CSV, Excel, XML, and other formats supported by Apify.
-- **API access** - Retrieve completed dataset items from your own application.
-- **Google Sheets** - Create sortable release watchlists and research tables.
-- **Webhooks** - Notify another service when a run finishes.
-- **Make or Zapier** - Send release records to downstream automation steps.
+- Dataset exports - Download JSON, CSV, Excel, XML, and other formats supported by Apify.
+- API access - Retrieve completed dataset items from your own application.
+- Google Sheets - Create sortable release watchlists and research tables.
+- Webhooks - Notify another service when a run finishes.
+- Make or Zapier - Send release records to downstream automation steps.
 
-## Frequently Asked Questions
+## Frequently asked questions
+
+### Do I need a Discogs account or API token?
+
+No. The Actor collects public Discogs pages and does not need a login, API key, or token.
 
 ### Can I run the Actor with only a keyword?
 
@@ -254,6 +253,6 @@ Other Actors from the Shahid Irfan Apify profile:
 
 For issues, feature requests, or missing fields, use the Issues tab on the Apify Actor page. Include the input used, the run ID, and an example of the output that needs attention.
 
-## Legal Notice
+## Legal notice
 
 This Actor is intended for legitimate collection and analysis of publicly available Discogs data. Users are responsible for complying with Discogs terms, Apify policies, applicable laws, and the rules governing their use of marketplace and community information.

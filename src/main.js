@@ -1,446 +1,274 @@
 import { Actor, log } from 'apify';
 import { Dataset } from 'crawlee';
-import { gotScraping } from 'got-scraping';
+import { chromium } from 'patchright';
 
-const DEFAULT_RESULTS_WANTED = 20;
-const DEFAULT_MAX_PAGES = 10;
-const MAX_PER_PAGE = 50;
-const REQUEST_TIMEOUT_MS = 30000;
-const FAST_CONCURRENCY = 32;
-const STATS_CONCURRENCY = 12;
-const DETAIL_CONCURRENCY = 8;
-const URL_SEARCH_ALLOWED_PARAMS = [
-    'q',
-    'artist',
-    'label',
-    'genre',
-    'style',
-    'country',
-    'year',
-    'format',
-    'catno',
-    'barcode',
-    'track',
-    'title',
-    'release_title',
-    'credit',
-    'anv',
-];
+import {
+    buildSearchUrl,
+    DEFAULT_MAX_PAGES,
+    DEFAULT_RESULTS_WANTED,
+    extractCommunity,
+    mapReleaseRecord,
+    normalizePositiveInt,
+    parseDiscogsMode,
+    pickFirstUrl,
+} from './discogs.js';
+
+const GRAPHQL_URL = '/service/catalog/api/graphql';
+// Extracted from https://catalog-assets.discogs.com/main.<hash>.js on 2026-12-11.
+const GRAPHQL_HASHES = {
+    InitialReleaseData: 'a3538830a7c3878aed727402b3b9fd6217b962d706d72ad50092d893fcd1335a',
+    MasterReleaseVersionsSearch: '7507b4cfe8a15cf850dcb2ea2773caf0fcaed35c63f7a8c02c98bd28313870b6',
+};
+const HASH_SOURCE_RELEASE_ID = 249504;
+const CHALLENGE_TITLE = /just a moment|attention required/i;
+const NAV_TIMEOUT_MS = 45000;
 
 await Actor.init();
 
-async function fetchJson(url, maxRetries = 3) {
+async function refreshGraphqlHashes(page) {
+    await gotoDiscogs(page, `https://www.discogs.com/release/${HASH_SOURCE_RELEASE_ID}`);
+    const mainUrl = await page.evaluate(() =>
+        [...document.scripts]
+            .map((script) => script.src)
+            .find((src) => /catalog-assets\.discogs\.com\/main\..*\.js/.test(src)),
+    );
+
+    if (!mainUrl) throw new Error('Could not locate the Discogs catalog bundle for a query hash refresh');
+
+    const response = await fetch(mainUrl);
+    if (!response.ok) throw new Error(`Could not download the Discogs catalog bundle (HTTP ${response.status})`);
+
+    const source = await response.text();
+    const operationIndex = source.indexOf('"InitialReleaseData":"');
+    const parseStart = operationIndex >= 0 ? source.lastIndexOf("JSON.parse('", operationIndex) : -1;
+    const parseEnd = operationIndex >= 0 ? source.indexOf("')", operationIndex) : -1;
+    if (parseStart < 0 || parseEnd < 0) {
+        throw new Error('Could not read query hashes from the Discogs catalog bundle');
+    }
+
+    const raw = source.slice(parseStart + "JSON.parse('".length, parseEnd);
+    const hashes = JSON.parse(raw.replace(/\\'/g, "'"));
+    for (const operationName of Object.keys(GRAPHQL_HASHES)) {
+        if (hashes[operationName]) GRAPHQL_HASHES[operationName] = hashes[operationName];
+    }
+
+    log.warning('Discogs changed its frontend queries; refreshed the query hashes for this run');
+}
+
+async function gotoDiscogs(page, url) {
     let lastError;
 
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
         try {
-            const response = await gotScraping({
-                url,
-                method: 'GET',
-                timeout: { request: REQUEST_TIMEOUT_MS },
-                throwHttpErrors: false,
-                retry: { limit: 0 },
-                headers: {
-                    Accept: 'application/json, text/plain, */*',
-                    'Accept-Language': 'en-US,en;q=0.9',
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:147.0) Gecko/20100101 Firefox/147.0',
-                },
-            });
-
-            if (response.statusCode >= 200 && response.statusCode < 300) {
-                return JSON.parse(response.body);
+            const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS });
+            let challenged = true;
+            for (let check = 0; check < 5; check++) {
+                const title = await page.title();
+                if (!CHALLENGE_TITLE.test(title)) {
+                    challenged = false;
+                    break;
+                }
+                await page.waitForTimeout(2000);
             }
 
-            const shouldRetry = response.statusCode === 429 || response.statusCode >= 500;
-            const bodyPreview = String(response.body || '').slice(0, 300);
-            lastError = new Error(`HTTP ${response.statusCode} for ${url}. Body: ${bodyPreview}`);
-
-            if (!shouldRetry || attempt === maxRetries) {
-                throw lastError;
-            }
-
-            await new Promise((resolve) => {
-                setTimeout(resolve, attempt * 700);
-            });
+            const status = response?.status();
+            if (!challenged && status !== 403 && status !== 429) return response;
+            lastError = new Error(`Discogs challenge or block did not clear for ${url} (HTTP ${status})`);
         } catch (error) {
             lastError = error;
-
-            if (attempt === maxRetries) {
-                throw lastError;
-            }
-
-            await new Promise((resolve) => {
-                setTimeout(resolve, attempt * 700);
-            });
         }
+
+        if (attempt < 2) await page.waitForTimeout(3000);
     }
 
     throw lastError;
 }
 
-function normalizePositiveInt(value, fallback) {
-    const parsed = Number.parseInt(String(value), 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+async function bootstrap(page) {
+    try {
+        await gotoDiscogs(page, 'https://www.discogs.com/');
+    } catch {
+        await gotoDiscogs(page, buildSearchUrl({ mode: 'keyword', keyword: 'music' }, 1, 1));
+    }
 }
 
-function pickFirstUrl(input) {
-    const candidates = [];
-
-    if (typeof input.url === 'string') candidates.push(input.url);
-    if (typeof input.startUrl === 'string') candidates.push(input.startUrl);
-    if (Array.isArray(input.startUrls)) {
-        for (const item of input.startUrls) {
-            if (typeof item === 'string') candidates.push(item);
-            if (item && typeof item.url === 'string') candidates.push(item.url);
-        }
-    }
-
-    for (const candidate of candidates) {
-        if (!candidate || !candidate.trim()) continue;
-        try {
-            return new URL(candidate.trim()).toString();
-        } catch {
-            continue;
-        }
-    }
-
-    return null;
-}
-
-function parseDiscogsMode(rawUrl, keyword) {
-    if (!rawUrl) {
-        if (keyword && keyword.trim()) {
-            return { mode: 'keyword', keyword: keyword.trim() };
-        }
-        throw new Error('Provide either "url" or "keyword" in the input.');
-    }
-
-    const parsed = new URL(rawUrl);
-    const host = parsed.hostname.toLowerCase();
-    if (!host.endsWith('discogs.com')) {
-        throw new Error(`Unsupported URL domain: ${parsed.hostname}. Use a Discogs URL.`);
-    }
-
-    const releaseIdFromQuery = parsed.searchParams.get('release_id');
-    if (releaseIdFromQuery && /^\d+$/.test(releaseIdFromQuery)) {
-        return { mode: 'release', releaseId: Number.parseInt(releaseIdFromQuery, 10), sourceUrl: rawUrl };
-    }
-
-    const masterIdFromQuery = parsed.searchParams.get('master_id');
-    if (masterIdFromQuery && /^\d+$/.test(masterIdFromQuery)) {
-        return { mode: 'master', masterId: Number.parseInt(masterIdFromQuery, 10), sourceUrl: rawUrl };
-    }
-
-    const path = parsed.pathname.toLowerCase();
-    const releasePathMatch = path.match(/^\/release\/(\d+)/);
-    if (releasePathMatch) {
-        return { mode: 'release', releaseId: Number.parseInt(releasePathMatch[1], 10), sourceUrl: rawUrl };
-    }
-
-    const sellReleasePathMatch = path.match(/^\/sell\/release\/(\d+)/);
-    if (sellReleasePathMatch) {
-        return { mode: 'release', releaseId: Number.parseInt(sellReleasePathMatch[1], 10), sourceUrl: rawUrl };
-    }
-
-    const masterPathMatch = path.match(/^\/master\/(\d+)/);
-    if (masterPathMatch) {
-        return { mode: 'master', masterId: Number.parseInt(masterPathMatch[1], 10), sourceUrl: rawUrl };
-    }
-
-    const queryKeyword = parsed.searchParams.get('q');
-    if (queryKeyword && queryKeyword.trim()) {
-        return { mode: 'keyword', keyword: queryKeyword.trim(), sourceUrl: rawUrl };
-    }
-
-    if (path === '/sell/list' || path === '/sell/list/') {
-        const filters = {};
-        for (const paramKey of URL_SEARCH_ALLOWED_PARAMS) {
-            const value = parsed.searchParams.get(paramKey);
-            if (value && value.trim()) {
-                filters[paramKey] = value.trim();
-            }
-        }
-
-        // If the user gave a generic /sell/list URL and a keyword, prefer the explicit keyword.
-        if (!Object.keys(filters).length && keyword && keyword.trim()) {
-            return { mode: 'keyword', keyword: keyword.trim(), sourceUrl: rawUrl };
-        }
-
-        return { mode: 'url_search', filters, sourceUrl: rawUrl };
-    }
-
-    if (keyword && keyword.trim()) {
-        return { mode: 'keyword', keyword: keyword.trim(), sourceUrl: rawUrl };
-    }
-
-    throw new Error(
-        'Could not infer scraping mode from URL. Provide a Discogs sell/list URL with master_id or release_id, a release/master URL, or pass "keyword".',
+async function graphqlOnce(page, operationName, variables) {
+    const hash = GRAPHQL_HASHES[operationName];
+    const result = await page.evaluate(
+        async ({ url, operationName: name, variables: vars, sha256Hash }) => {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', accept: 'application/json' },
+                body: JSON.stringify({
+                    operationName: name,
+                    variables: vars,
+                    extensions: { persistedQuery: { version: 1, sha256Hash } },
+                }),
+            });
+            return { status: response.status, text: await response.text() };
+        },
+        { url: GRAPHQL_URL, operationName, variables, sha256Hash: hash },
     );
+
+    if (result.status === 400 || result.status === 404) {
+        const error = new Error(`Discogs GraphQL ${operationName} returned HTTP ${result.status}`);
+        error.hashRefresh = true;
+        throw error;
+    }
+
+    if (result.status === 403) {
+        if (/No query ID|query ID|PersistedQuery/i.test(result.text)) {
+            const error = new Error(`Discogs rejected the ${operationName} query ID`);
+            error.hashRefresh = true;
+            throw error;
+        }
+        throw new Error(
+            `Discogs GraphQL ${operationName} returned HTTP 403. Cloudflare blocked the request; the browser session was not cleared.`,
+        );
+    }
+
+    if (result.status !== 200) {
+        throw new Error(`Discogs GraphQL ${operationName} returned HTTP ${result.status}.`);
+    }
+
+    let payload;
+    try {
+        payload = JSON.parse(result.text);
+    } catch {
+        throw new Error(`Discogs GraphQL ${operationName} returned a non-JSON body.`);
+    }
+
+    if (payload.errors?.length) {
+        const message = payload.errors.map((error) => error.message).join('; ');
+        if (/persisted|query/i.test(message)) {
+            const error = new Error(`Discogs changed its ${operationName} query: ${message}`);
+            error.hashRefresh = true;
+            throw error;
+        }
+        throw new Error(`Discogs GraphQL ${operationName} error: ${message}`);
+    }
+
+    return payload.data;
 }
 
-async function fetchKeywordCandidates({ keyword, resultsWanted, maxPages }) {
-    const candidates = [];
+async function graphql(page, operationName, variables) {
+    try {
+        return await graphqlOnce(page, operationName, variables);
+    } catch (error) {
+        if (!error.hashRefresh) throw error;
+        await refreshGraphqlHashes(page);
+        return graphqlOnce(page, operationName, variables);
+    }
+}
 
-    for (let page = 1; page <= maxPages && candidates.length < resultsWanted; page++) {
-        const perPage = Math.min(MAX_PER_PAGE, resultsWanted - candidates.length);
-        const params = new URLSearchParams({
-            type: 'release',
-            q: keyword,
-            page: String(page),
-            per_page: String(perPage),
+async function fetchShopStats(page, releaseId) {
+    const result = await page.evaluate(async (id) => {
+        const response = await fetch(`/api/shop-page-api/market/release/${id}`, {
+            headers: { accept: 'application/json' },
         });
+        return { status: response.status, text: await response.text() };
+    }, releaseId);
 
-        const endpoint = `https://api.discogs.com/database/search?${params.toString()}`;
-        if (page === 1 || page % 5 === 0) {
-            log.info(`Scanning keyword page ${page}`);
-        }
-        const payload = await fetchJson(endpoint);
-        const items = Array.isArray(payload?.results) ? payload.results : [];
-
-        if (!items.length) break;
-
-        for (const item of items) {
-            if (candidates.length >= resultsWanted) break;
-            const releaseId = Number.parseInt(String(item?.id || ''), 10);
-            if (!Number.isFinite(releaseId)) continue;
-            candidates.push({ releaseId, summary: item });
-        }
-
-        const totalPages = Number.parseInt(String(payload?.pagination?.pages || page), 10);
-        if (Number.isFinite(totalPages) && page >= totalPages) break;
+    if (result.status === 404) return null;
+    if (result.status !== 200) {
+        throw new Error(`Discogs marketplace stats returned HTTP ${result.status} for release ${releaseId}`);
     }
 
-    return candidates;
+    try {
+        return JSON.parse(result.text);
+    } catch {
+        return null;
+    }
 }
 
-async function fetchUrlSearchCandidates({ filters, resultsWanted, maxPages }) {
-    const candidates = [];
-
-    for (let page = 1; page <= maxPages && candidates.length < resultsWanted; page++) {
-        const perPage = Math.min(MAX_PER_PAGE, resultsWanted - candidates.length);
-        const params = new URLSearchParams({
-            type: 'release',
-            page: String(page),
-            per_page: String(perPage),
-        });
-
-        for (const [key, value] of Object.entries(filters || {})) {
-            params.set(key, value);
-        }
-
-        const endpoint = `https://api.discogs.com/database/search?${params.toString()}`;
-        if (page === 1 || page % 5 === 0) {
-            log.info(`Scanning URL-filtered page ${page}`);
-        }
-        const payload = await fetchJson(endpoint);
-        const items = Array.isArray(payload?.results) ? payload.results : [];
-
-        if (!items.length) break;
-
-        for (const item of items) {
-            if (candidates.length >= resultsWanted) break;
-            const releaseId = Number.parseInt(String(item?.id || ''), 10);
-            if (!Number.isFinite(releaseId)) continue;
-            candidates.push({ releaseId, summary: item });
-        }
-
-        const totalPages = Number.parseInt(String(payload?.pagination?.pages || page), 10);
-        if (Number.isFinite(totalPages) && page >= totalPages) break;
-    }
-
-    return candidates;
+async function fetchRelease(page, releaseId) {
+    const data = await graphql(page, 'InitialReleaseData', { discogsId: releaseId });
+    return data?.release || null;
 }
 
-async function fetchMasterCandidates({ masterId, resultsWanted, maxPages }) {
-    const candidates = [];
+async function fetchCommunity(page, releaseId) {
+    await gotoDiscogs(page, `https://www.discogs.com/release/${releaseId}`);
+    const text = await page.evaluate(() => document.body.innerText);
+    return extractCommunity(text);
+}
 
-    for (let page = 1; page <= maxPages && candidates.length < resultsWanted; page++) {
-        const perPage = Math.min(MAX_PER_PAGE, resultsWanted - candidates.length);
-        const endpoint = `https://api.discogs.com/masters/${masterId}/versions?per_page=${perPage}&page=${page}`;
-        if (page === 1 || page % 5 === 0) {
-            log.info(`Scanning master versions page ${page}`);
+async function collectReleaseIds(page) {
+    return page.evaluate(() => {
+        const seen = new Set();
+        for (const anchor of document.querySelectorAll('a[href*="/release/"]')) {
+            const match = anchor.getAttribute('href')?.match(/\/release\/(\d+)/);
+            if (match) seen.add(Number(match[1]));
+        }
+        return [...seen];
+    });
+}
+
+async function fetchSearchIds(page, mode, resultsWanted, maxPages) {
+    const ids = [];
+    const seen = new Set();
+
+    for (let pageNumber = 1; pageNumber <= maxPages && ids.length < resultsWanted; pageNumber++) {
+        await gotoDiscogs(page, buildSearchUrl(mode, pageNumber));
+        await page.waitForSelector('a[href*="/release/"]', { timeout: 15000 }).catch(() => {});
+
+        const pageIds = await collectReleaseIds(page);
+        if (!pageIds.length) break;
+
+        const before = ids.length;
+        for (const releaseId of pageIds) {
+            if (seen.has(releaseId)) continue;
+            seen.add(releaseId);
+            ids.push(releaseId);
+            if (ids.length >= resultsWanted) break;
         }
 
-        const payload = await fetchJson(endpoint);
-        const versions = Array.isArray(payload?.versions) ? payload.versions : [];
-
-        if (!versions.length) break;
-
-        for (const version of versions) {
-            if (candidates.length >= resultsWanted) break;
-            const releaseId = Number.parseInt(String(version?.id || ''), 10);
-            if (!Number.isFinite(releaseId)) continue;
-            candidates.push({ releaseId, summary: version });
-        }
-
-        const totalPages = Number.parseInt(String(payload?.pagination?.pages || page), 10);
-        if (Number.isFinite(totalPages) && page >= totalPages) break;
+        log.info(`Search page ${pageNumber}: ${pageIds.length} releases found, ${ids.length} unique so far`);
+        if (ids.length === before) break;
     }
 
-    return candidates;
+    return ids.slice(0, resultsWanted);
 }
 
-function compactDeep(value) {
-    if (value === null || value === undefined) return undefined;
+async function fetchMasterIds(page, masterId, resultsWanted) {
+    const data = await graphql(page, 'MasterReleaseVersionsSearch', {
+        discogsId: masterId,
+        search: '',
+        countries: [],
+        formats: [],
+        labelIds: [],
+        years: [],
+    });
 
-    if (typeof value === 'string') {
-        const trimmed = value.trim();
-        return trimmed.length ? trimmed : undefined;
+    const versionSearch = data?.masterRelease?.versionsSearch;
+    const ids = (versionSearch?.releases || []).map((release) => release?.discogsId).filter(Boolean);
+
+    if (versionSearch?.totalCount > ids.length) {
+        log.warning(`Master has ${versionSearch.totalCount} versions; Discogs returned ${ids.length} in this response`);
     }
 
-    if (Array.isArray(value)) {
-        const next = value.map((item) => compactDeep(item)).filter((item) => item !== undefined);
-        return next.length ? next : undefined;
-    }
-
-    if (typeof value === 'object') {
-        const entries = Object.entries(value)
-            .map(([key, inner]) => [key, compactDeep(inner)])
-            .filter(([, inner]) => inner !== undefined);
-
-        if (!entries.length) return undefined;
-        return Object.fromEntries(entries);
-    }
-
-    return value;
+    return ids.slice(0, resultsWanted);
 }
 
-function toDiscogsWebUrl(uriOrUrl) {
-    if (!uriOrUrl) return undefined;
-    if (/^https?:\/\//i.test(uriOrUrl)) return uriOrUrl;
-    if (uriOrUrl.startsWith('/')) return `https://www.discogs.com${uriOrUrl}`;
-    return undefined;
+function shouldDisableHeavyFetches(candidateCount) {
+    return candidateCount > 100;
 }
 
-/**
- * Split an array into fixed-size chunks.
- * @param {Array<any>} items
- * @param {number} size
- * @returns {Array<Array<any>>}
- */
-function chunkArray(items, size) {
-    const chunks = [];
-    for (let i = 0; i < items.length; i += size) {
-        chunks.push(items.slice(i, i + size));
-    }
-    return chunks;
-}
+async function createProxy(proxyInput) {
+    if (!proxyInput || !Object.keys(proxyInput).length || proxyInput.useApifyProxy === false) return undefined;
 
-function mapReleaseRecord({ modeContext, sourceUrl, keyword, summary, releaseData, statsData }) {
-    const artistNames = Array.isArray(releaseData?.artists)
-        ? releaseData.artists.map((artist) => artist?.name).filter(Boolean)
-        : undefined;
+    const proxyConfiguration = await Actor.createProxyConfiguration(proxyInput);
+    const proxyUrl = await proxyConfiguration.newUrl();
+    if (!proxyUrl) return undefined;
 
-    const labelNames = Array.isArray(releaseData?.labels)
-        ? releaseData.labels.map((label) => label?.name).filter(Boolean)
-        : undefined;
-
-    const formats = Array.isArray(releaseData?.formats)
-        ? releaseData.formats
-              .map((format) => {
-                  const descriptions = Array.isArray(format?.descriptions)
-                      ? format.descriptions.filter(Boolean).join(', ')
-                      : '';
-                  return [format?.name, descriptions].filter(Boolean).join(' - ');
-              })
-              .filter(Boolean)
-        : undefined;
-
-    const lowestPriceValue = statsData?.lowest_price?.value ?? releaseData?.lowest_price;
-    const lowestPriceCurrency = statsData?.lowest_price?.currency;
-
-    const record = {
-        query_mode: modeContext,
-        source_url: sourceUrl,
-        keyword,
-        release_id: releaseData?.id,
-        master_id: releaseData?.master_id ?? summary?.master_id,
-        title: releaseData?.title ?? summary?.title,
-        artists: artistNames,
-        artists_sort: releaseData?.artists_sort,
-        year: releaseData?.year ?? summary?.year,
-        released: releaseData?.released ?? summary?.released,
-        released_formatted: releaseData?.released_formatted,
-        country: releaseData?.country ?? summary?.country,
-        genres: releaseData?.genres ?? summary?.genre,
-        styles: releaseData?.styles ?? summary?.style,
-        labels: labelNames ?? summary?.label,
-        catno: releaseData?.labels?.[0]?.catno ?? summary?.catno,
-        formats,
-        format_quantity: releaseData?.format_quantity,
-        num_for_sale: statsData?.num_for_sale ?? releaseData?.num_for_sale,
-        lowest_price_value: lowestPriceValue,
-        lowest_price_currency: lowestPriceCurrency,
-        blocked_from_sale: statsData?.blocked_from_sale ?? releaseData?.blocked_from_sale,
-        community_have:
-            releaseData?.community?.have ??
-            releaseData?.community?.in_collection ??
-            summary?.stats?.community?.in_collection,
-        community_want:
-            releaseData?.community?.want ??
-            releaseData?.community?.in_wantlist ??
-            summary?.stats?.community?.in_wantlist,
-        community_rating_average: releaseData?.community?.rating?.average,
-        community_rating_count: releaseData?.community?.rating?.count,
-        data_quality: releaseData?.data_quality,
-        status: releaseData?.status,
-        release_api_url: releaseData?.resource_url ?? summary?.resource_url,
-        discogs_url: toDiscogsWebUrl(releaseData?.uri ?? summary?.uri),
-        thumb: releaseData?.thumb ?? summary?.thumb,
-        cover_image: summary?.cover_image,
-        date_added: releaseData?.date_added,
-        date_changed: releaseData?.date_changed,
-        fetched_at: new Date().toISOString(),
+    const parsed = new URL(proxyUrl);
+    return {
+        server: `${parsed.protocol}//${parsed.host}`,
+        username: parsed.username ? decodeURIComponent(parsed.username) : undefined,
+        password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
     };
-
-    return compactDeep(record);
 }
 
-function mapSummaryRecord({ modeContext, sourceUrl, keyword, summary, releaseId, statsData }) {
-    const formats = Array.isArray(summary?.formats)
-        ? summary.formats
-              .map((format) => {
-                  const descriptions = Array.isArray(format?.descriptions)
-                      ? format.descriptions.filter(Boolean).join(', ')
-                      : '';
-                  return [format?.name, descriptions].filter(Boolean).join(' - ');
-              })
-              .filter(Boolean)
-        : undefined;
-
-    const record = {
-        query_mode: modeContext,
-        source_url: sourceUrl,
-        keyword,
-        release_id: releaseId,
-        master_id: summary?.master_id,
-        title: summary?.title,
-        year: summary?.year,
-        country: summary?.country,
-        genres: summary?.genre,
-        styles: summary?.style,
-        labels: summary?.label,
-        catno: summary?.catno,
-        formats,
-        format_quantity: summary?.format_quantity,
-        num_for_sale: statsData?.num_for_sale,
-        lowest_price_value: statsData?.lowest_price?.value,
-        lowest_price_currency: statsData?.lowest_price?.currency,
-        blocked_from_sale: statsData?.blocked_from_sale,
-        community_have: summary?.community?.have ?? summary?.stats?.community?.in_collection,
-        community_want: summary?.community?.want ?? summary?.stats?.community?.in_wantlist,
-        release_api_url: summary?.resource_url,
-        discogs_url: toDiscogsWebUrl(summary?.uri),
-        thumb: summary?.thumb,
-        cover_image: summary?.cover_image,
-        fetched_at: new Date().toISOString(),
-    };
-
-    return compactDeep(record);
-}
-
-async function run() {
-    const input = (await Actor.getInput()) ?? {};
+async function run(page, input) {
     const {
         keyword,
         results_wanted: resultsWantedRaw = DEFAULT_RESULTS_WANTED,
@@ -453,189 +281,128 @@ async function run() {
     const maxPages = normalizePositiveInt(maxPagesRaw, DEFAULT_MAX_PAGES);
     const selectedUrl = pickFirstUrl(input);
     const mode = parseDiscogsMode(selectedUrl, keyword);
+
     let fetchReleaseDetails = mode.mode === 'release' ? true : Boolean(fetchReleaseDetailsInput);
     let fetchMarketplaceStats = Boolean(fetchMarketplaceStatsInput);
 
-    const isSearchLikeMode = mode.mode === 'keyword' || mode.mode === 'url_search' || mode.mode === 'master';
-    const isHighVolume = resultsWanted > 100 || maxPages > 5;
-
-    if (isSearchLikeMode && isHighVolume) {
-        if (fetchReleaseDetails) {
-            fetchReleaseDetails = false;
-            log.warning(
-                'Auto-disabled release detail fetch for high-volume search mode to keep runs fast and reliable',
-            );
-        }
-
-        if (fetchMarketplaceStats) {
-            fetchMarketplaceStats = false;
-            log.warning(
-                'Auto-disabled marketplace stats fetch for high-volume search mode to keep runs fast and reliable',
-            );
-        }
+    if (mode.mode === 'release' || mode.mode === 'master') {
+        await bootstrap(page);
     }
 
-    const candidates = [];
-
+    let candidateIds;
     if (mode.mode === 'release') {
-        candidates.push({ releaseId: mode.releaseId, summary: {} });
+        candidateIds = [mode.releaseId];
     } else if (mode.mode === 'master') {
-        const masterCandidates = await fetchMasterCandidates({
-            masterId: mode.masterId,
-            resultsWanted,
-            maxPages,
-        });
-        candidates.push(...masterCandidates);
-    } else if (mode.mode === 'url_search') {
-        const urlCandidates = await fetchUrlSearchCandidates({
-            filters: mode.filters,
-            resultsWanted,
-            maxPages,
-        });
-        candidates.push(...urlCandidates);
+        candidateIds = await fetchMasterIds(page, mode.masterId, resultsWanted);
     } else {
-        const keywordCandidates = await fetchKeywordCandidates({
-            keyword: mode.keyword,
-            resultsWanted,
-            maxPages,
-        });
-        candidates.push(...keywordCandidates);
+        candidateIds = await fetchSearchIds(page, mode, resultsWanted, maxPages);
     }
 
-    const uniqueCandidates = [];
-    const seen = new Set();
-    for (const candidate of candidates) {
-        if (seen.has(candidate.releaseId)) continue;
-        seen.add(candidate.releaseId);
-        uniqueCandidates.push(candidate);
-        if (uniqueCandidates.length >= resultsWanted) break;
-    }
-
-    if (!uniqueCandidates.length && mode.mode === 'release') {
-        uniqueCandidates.push({ releaseId: mode.releaseId, summary: {} });
-    }
-
+    const uniqueCandidates = [...new Set(candidateIds)].slice(0, resultsWanted);
     if (!uniqueCandidates.length) {
         throw new Error('No releases found for the provided input. Try a different URL or keyword.');
     }
 
-    log.info(`Resolved ${uniqueCandidates.length} candidate release IDs using mode: ${mode.mode}`);
-    if (!fetchReleaseDetails) {
-        log.info('Release detail fetch is disabled for faster extraction');
+    if (shouldDisableHeavyFetches(uniqueCandidates.length)) {
+        if (fetchReleaseDetails) {
+            fetchReleaseDetails = false;
+            log.warning('Auto-disabled community stats for this large run to keep it within a practical runtime');
+        }
+        if (fetchMarketplaceStats) {
+            fetchMarketplaceStats = false;
+            log.warning('Auto-disabled marketplace stats for this large run to keep it within a practical runtime');
+        }
     }
-    if (!fetchMarketplaceStats) {
-        log.info('Marketplace stats fetch is disabled for faster extraction');
-    }
+
+    log.info(`Resolved ${uniqueCandidates.length} release IDs using mode: ${mode.mode}`);
 
     let pushed = 0;
-
+    let metadataMisses = 0;
     let statsMisses = 0;
-    let detailFallbacks = 0;
+    let communityMisses = 0;
 
-    let effectiveConcurrency = FAST_CONCURRENCY;
-    if (fetchMarketplaceStats) {
-        effectiveConcurrency = STATS_CONCURRENCY;
-    }
-    if (fetchReleaseDetails) {
-        effectiveConcurrency = DETAIL_CONCURRENCY;
-    }
+    for (let index = 0; index < uniqueCandidates.length; index++) {
+        const releaseId = uniqueCandidates[index];
+        let release;
 
-    const chunks = chunkArray(uniqueCandidates, effectiveConcurrency);
-    log.info(`Processing ${chunks.length} chunk(s) with concurrency ${effectiveConcurrency}`);
+        try {
+            release = await fetchRelease(page, releaseId);
+        } catch (error) {
+            metadataMisses++;
+            log.warning(`Release ${releaseId} metadata failed: ${error.message}`);
+            continue;
+        }
 
-    for (let i = 0; i < chunks.length; i++) {
-        const chunk = chunks[i];
-        let chunkStatsMisses = 0;
-        let chunkDetailFallbacks = 0;
+        if (!release) {
+            metadataMisses++;
+            log.warning(`Release ${releaseId} was not returned by Discogs`);
+            continue;
+        }
 
-        const settledChunk = await Promise.allSettled(
-            chunk.map(async (candidate) => {
-                const statsEndpoint = `https://api.discogs.com/marketplace/stats/${candidate.releaseId}`;
-
-                let statsData = {};
-                if (fetchMarketplaceStats) {
-                    statsData = await fetchJson(statsEndpoint).catch(() => {
-                        chunkStatsMisses++;
-                        return {};
-                    });
-                }
-
-                if (!fetchReleaseDetails) {
-                    return mapSummaryRecord({
-                        modeContext: mode.mode,
-                        sourceUrl: mode.sourceUrl,
-                        keyword: mode.keyword,
-                        summary: candidate.summary,
-                        releaseId: candidate.releaseId,
-                        statsData,
-                    });
-                }
-
-                const releaseEndpoint = `https://api.discogs.com/releases/${candidate.releaseId}`;
-                try {
-                    const releaseData = await fetchJson(releaseEndpoint);
-
-                    return mapReleaseRecord({
-                        modeContext: mode.mode,
-                        sourceUrl: mode.sourceUrl,
-                        keyword: mode.keyword,
-                        summary: candidate.summary,
-                        releaseData,
-                        statsData,
-                    });
-                } catch {
-                    // Fallback keeps dataset output stable even when release detail endpoint is throttled.
-                    chunkDetailFallbacks++;
-                    return mapSummaryRecord({
-                        modeContext: mode.mode,
-                        sourceUrl: mode.sourceUrl,
-                        keyword: mode.keyword,
-                        summary: candidate.summary,
-                        releaseId: candidate.releaseId,
-                        statsData,
-                    });
-                }
-            }),
-        );
-
-        const mappedChunk = [];
-        for (const result of settledChunk) {
-            if (result.status === 'fulfilled') {
-                mappedChunk.push(result.value);
+        let stats = null;
+        if (fetchMarketplaceStats) {
+            try {
+                stats = await fetchShopStats(page, releaseId);
+            } catch (error) {
+                statsMisses++;
+                log.warning(`Release ${releaseId} marketplace stats failed: ${error.message}`);
             }
         }
 
-        const cleanBatch = mappedChunk.filter((item) => item && Object.keys(item).length > 0);
-        if (cleanBatch.length > 0) {
-            await Dataset.pushData(cleanBatch);
-            pushed += cleanBatch.length;
+        let community = null;
+        if (fetchReleaseDetails) {
+            try {
+                community = await fetchCommunity(page, releaseId);
+            } catch (error) {
+                communityMisses++;
+                log.warning(`Release ${releaseId} community stats failed: ${error.message}`);
+            }
         }
 
-        statsMisses += chunkStatsMisses;
-        detailFallbacks += chunkDetailFallbacks;
+        const record = mapReleaseRecord({
+            modeContext: mode.mode,
+            sourceUrl: mode.sourceUrl,
+            keyword: mode.keyword,
+            release,
+            stats,
+            community,
+        });
 
-        if ((i + 1) % 3 === 0 || i === chunks.length - 1) {
-            log.info(`Progress: ${pushed}/${uniqueCandidates.length} saved`);
+        await Dataset.pushData(record);
+        pushed++;
+
+        if (pushed % 5 === 0 || index === uniqueCandidates.length - 1) {
+            log.info(`Saved ${pushed}/${uniqueCandidates.length}`);
         }
     }
 
-    if (statsMisses > 0) {
-        log.info(`Marketplace stats were unavailable for ${statsMisses} releases`);
-    }
-
-    if (detailFallbacks > 0) {
-        log.warning(`Release detail fetch failed for ${detailFallbacks} releases; summary fallback was used`);
-    }
+    if (metadataMisses > 0) log.info(`Release metadata was unavailable for ${metadataMisses} releases`);
+    if (statsMisses > 0) log.info(`Marketplace stats were unavailable for ${statsMisses} releases`);
+    if (communityMisses > 0) log.info(`Community stats were unavailable for ${communityMisses} releases`);
 
     if (pushed === 0) {
-        throw new Error('No records were saved. Adjust the URL filters, keyword, or enable fewer restrictive filters.');
+        throw new Error('No records were saved. Adjust the URL filters, keyword, or input settings.');
     }
 
     log.info(`Done. Saved ${pushed} release records.`);
 }
 
+const input = (await Actor.getInput()) ?? {};
+let browser;
+let exitCode = 0;
+
 try {
-    await run();
+    const proxy = await createProxy(input.proxyConfiguration);
+    browser = await chromium.launch({ headless: false, channel: 'chrome', proxy });
+    const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1366, height: 900 } });
+    const page = await context.newPage();
+    page.setDefaultTimeout(NAV_TIMEOUT_MS);
+    await run(page, input);
+} catch (error) {
+    log.exception(error, error.message);
+    exitCode = 1;
 } finally {
-    await Actor.exit();
+    await browser?.close();
 }
+
+await Actor.exit({ exitCode });

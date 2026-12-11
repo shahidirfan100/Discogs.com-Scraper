@@ -7,7 +7,7 @@
         "url": {
             "title": "URL",
             "type": "string",
-            "description": "Discogs URL to scrape. Supports /sell/list (with or without filters), sell/list with IDs, release URLs, and master URLs.",
+            "description": "Discogs URL to scrape. Supports /sell/list and /search URLs with filters, sell/list with IDs, release URLs, and master URLs.",
             "editor": "textfield"
         },
         "keyword": {
@@ -37,16 +37,23 @@
         "fetch_release_details": {
             "title": "Fetch release details",
             "type": "boolean",
-            "description": "If enabled, fetches full release details per item. For large search runs, this may be auto-disabled internally to keep the run stable and fast.",
+            "description": "Collect community have, want, and rating counts from each release page. Slower. For large search runs, this is auto-disabled internally to keep the run practical.",
             "default": false,
             "editor": "checkbox"
         },
         "fetch_marketplace_stats": {
             "title": "Fetch marketplace stats",
             "type": "boolean",
-            "description": "If enabled, fetches extra marketplace stats per release. For large search runs, this may be auto-disabled internally to keep the run stable and fast.",
+            "description": "Collect the active listing count, lowest price, and currency for each release. For large search runs, this is auto-disabled internally to keep the run practical.",
             "default": false,
             "editor": "checkbox"
+        },
+        "proxyConfiguration": {
+            "title": "Proxy configuration",
+            "type": "object",
+            "description": "Optional proxy configuration for runs that need a different network route.",
+            "default": {},
+            "editor": "proxy"
         }
     },
     "required": [],
