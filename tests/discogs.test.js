@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { buildSearchUrl, extractCommunity, mapReleaseRecord, parseDiscogsMode } from '../src/discogs.js';
+import { buildSearchUrl, mapReleaseRecord, parseDiscogsMode } from '../src/discogs.js';
 
 test('parses supported Discogs URL modes', () => {
     expect(parseDiscogsMode('https://www.discogs.com/release/249504')).toMatchObject({
@@ -45,18 +45,6 @@ test('builds a web search URL with pagination and filters', () => {
     expect(filterUrl.searchParams.get('year')).toBe('1987');
 });
 
-test('extracts community counts from release page text', () => {
-    const community = extractCommunity(
-        'For Sale Shop 118 Vinyl Statistics Have: 4,203 Want: 596 Avg Rating: 3.88 / 5 Ratings: 252 Last Sold',
-    );
-    expect(community).toEqual({
-        have: 4203,
-        want: 596,
-        ratingAverage: 3.88,
-        ratingCount: 252,
-    });
-});
-
 test('maps GraphQL release data to the existing dataset contract', () => {
     const release = {
         discogsId: 1,
@@ -88,8 +76,6 @@ test('maps GraphQL release data to the existing dataset contract', () => {
         sourceUrl: 'https://www.discogs.com/release/1',
         keyword: undefined,
         release,
-        stats: { listingsCount: 12, priceRangeMin: 3.5, currency: 'USD' },
-        community: { have: 4203, want: 596, ratingAverage: 3.88, ratingCount: 252 },
     });
 
     expect(record).toMatchObject({
@@ -104,36 +90,10 @@ test('maps GraphQL release data to the existing dataset contract', () => {
         released: '1987-07-27',
         formats: ['Vinyl - 7", 45 RPM - Single'],
         format_quantity: 1,
-        num_for_sale: 12,
-        lowest_price_value: 3.5,
-        lowest_price_currency: 'USD',
         blocked_from_sale: false,
-        community_have: 4203,
-        community_want: 596,
         data_quality: 'Correct',
         discogs_url: 'https://www.discogs.com/release/1-Sample-Release',
         thumb: 'https://img/thumb.jpg',
         cover_image: 'https://img/full.jpg',
     });
-
-    const withoutOptionalData = mapReleaseRecord({
-        modeContext: 'keyword',
-        sourceUrl: undefined,
-        keyword: 'nirvana',
-        release,
-    });
-    expect(withoutOptionalData.num_for_sale).toBeUndefined();
-    expect(withoutOptionalData.community_have).toBeUndefined();
-    expect(withoutOptionalData.lowest_price_value).toBeUndefined();
-
-    const noListings = mapReleaseRecord({
-        modeContext: 'release',
-        sourceUrl: undefined,
-        keyword: undefined,
-        release,
-        stats: { listingsCount: 0, priceRangeMin: 0, currency: 'USD' },
-    });
-    expect(noListings.num_for_sale).toBe(0);
-    expect(noListings.lowest_price_value).toBeUndefined();
-    expect(noListings.lowest_price_currency).toBeUndefined();
 });

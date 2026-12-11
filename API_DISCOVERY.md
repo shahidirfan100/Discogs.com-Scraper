@@ -9,8 +9,6 @@
 
 - `GET https://www.discogs.com/search?type=release&limit=50&page=N&q=...` for keyword and filtered discovery.
 - `POST https://www.discogs.com/service/catalog/api/graphql` with persisted queries for release and master data.
-- `GET https://www.discogs.com/api/shop-page-api/market/release/{id}` for live listing count and price range.
-- `GET https://www.discogs.com/release/{id}` for community have, want, and rating counts.
 
 ## Request contract
 
@@ -42,43 +40,19 @@ GraphQL release fields used:
 | `masterRelease.discogsId`                               | `master_id`                   |
 | `images.edges[].node.tiny/fullsize.sourceUrl`           | `thumb`, `cover_image`        |
 
-Shop API response:
-
-```json
-{
-    "artistName": "Rick Astley",
-    "currency": "USD",
-    "format": "Vinyl",
-    "listingsCount": 118,
-    "priceRangeMax": 99999,
-    "priceRangeMin": 1,
-    "reason": null,
-    "thumbnailUrl": "https://i.discogs.com/...",
-    "title": "Never Gonna Give You Up"
-}
-```
-
-Release page community text:
-
-```text
-Statistics Have: 4,203 Want: 596 Avg Rating: 3.88 / 5 Ratings: 252
-```
-
 ## Pagination
 
 Search pages use `page` and `limit`. The run stops at the requested record cap, an empty page, or `max_pages`. Master versions come back in one GraphQL response; the Actor caps the list at `results_wanted`.
 
 ## Field mapping
 
-| Dataset field                                                                            | Source                          |
-| ---------------------------------------------------------------------------------------- | ------------------------------- |
-| `release_id`, `master_id`, `title`, `released`, `country`, `genres`, `styles`            | GraphQL release                 |
-| `artists`, `labels`, `catno`, `formats`, `format_quantity`                               | GraphQL release                 |
-| `year`                                                                                   | First four digits of `released` |
-| `num_for_sale`, `lowest_price_value`, `lowest_price_currency`                            | Shop API                        |
-| `community_have`, `community_want`, `community_rating_average`, `community_rating_count` | Release page text               |
-| `discogs_url`, `thumb`, `cover_image`                                                    | GraphQL release                 |
-| `release_api_url`                                                                        | Constructed from `release_id`   |
+| Dataset field                                                                 | Source                          |
+| ----------------------------------------------------------------------------- | ------------------------------- |
+| `release_id`, `master_id`, `title`, `released`, `country`, `genres`, `styles` | GraphQL release                 |
+| `artists`, `labels`, `catno`, `formats`, `format_quantity`                    | GraphQL release                 |
+| `year`                                                                        | First four digits of `released` |
+| `discogs_url`, `thumb`, `cover_image`                                         | GraphQL release                 |
+| `release_api_url`                                                             | Constructed from `release_id`   |
 
 ## Rejected candidates
 
@@ -88,6 +62,7 @@ Search pages use `page` and `limit`. The run stops at the requested record cap, 
 - Headful plain Playwright Chromium: search loaded, first GraphQL batch returned `403`.
 - Impit with Firefox profile: shop API returned `200` once, GraphQL and page requests returned `403`.
 - Public data dumps at `data.discogs.com`: monthly multi-gigabyte XML files, not usable for a per-run keyword search.
+- Per-record release page and marketplace calls: removed. They added one page visit and one request per record, and the dataset no longer needs those fields.
 - `/service/discovery/api/graphql`: returns `403 Unsupported query` for introspection and is Cloudflare-protected for direct HTTP.
 - Arbitrary GraphQL queries on the catalog endpoint: `403 No query ID given`; only persisted queries are accepted.
 
@@ -110,3 +85,4 @@ Search pages use `page` and `limit`. The run stops at the requested record cap, 
 - 2026-12-11 | A hardcoded GraphQL hash will break after a frontend deploy | persisted query IDs change with the bundle | added hash refresh from `main.<hash>.js` at runtime | a deliberately wrong hash refreshed and the run succeeded.
 - 2026-12-11 | Release mode could save ID-only rows | old code fell back to an empty summary | records are built from GraphQL data only; missing releases are skipped and the run fails if nothing is saved | nonexistent release ID exits 1.
 - 2026-12-11 | Cloud build 1.0.1 saved 0 records | the direct Apify IP loaded search but GraphQL returned 403 | defaulted runs to Apify Residential and handled Unblocker TLS termination; recorded that Unblocker still retries | build 1.0.4 with the default proxy saved 3 records in 36s.
+- 2026-12-11 | Large runs logged every five records and offered optional per-record detail and marketplace calls | those options added a page visit and a request per record | removed both options, the related fields, and the progress logs | run log now prints the resolved count and the final saved count only.

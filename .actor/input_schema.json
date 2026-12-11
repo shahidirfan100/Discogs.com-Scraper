@@ -34,20 +34,6 @@
             "default": 10,
             "editor": "number"
         },
-        "fetch_release_details": {
-            "title": "Fetch release details",
-            "type": "boolean",
-            "description": "Collect community have, want, and rating counts from each release page. Slower. For large search runs, this is auto-disabled internally to keep the run practical.",
-            "default": false,
-            "editor": "checkbox"
-        },
-        "fetch_marketplace_stats": {
-            "title": "Fetch marketplace stats",
-            "type": "boolean",
-            "description": "Collect the active listing count, lowest price, and currency for each release. For large search runs, this is auto-disabled internally to keep the run practical.",
-            "default": false,
-            "editor": "checkbox"
-        },
         "proxyConfiguration": {
             "title": "Proxy configuration",
             "type": "object",

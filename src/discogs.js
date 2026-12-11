@@ -150,30 +150,6 @@ export function buildSearchUrl(mode, pageNumber, pageSize = SEARCH_PAGE_SIZE) {
     return `https://www.discogs.com/search?${params.toString()}`;
 }
 
-function parseCount(value) {
-    const parsed = Number.parseInt(String(value).replace(/,/g, ''), 10);
-    return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-export function extractCommunity(text) {
-    const source = String(text || '');
-    const stats = {};
-
-    const haveWant = /Have:\s*([\d,]+)\s*Want:\s*([\d,]+)/.exec(source);
-    if (haveWant) {
-        stats.have = parseCount(haveWant[1]);
-        stats.want = parseCount(haveWant[2]);
-    }
-
-    const rating = /Avg Rating:\s*([\d.]+)\s*\/\s*5\s*Ratings:\s*([\d,]+)/.exec(source);
-    if (rating) {
-        stats.ratingAverage = Number.parseFloat(rating[1]);
-        stats.ratingCount = parseCount(rating[2]);
-    }
-
-    return compactDeep(stats) || {};
-}
-
 export function compactDeep(value) {
     if (value === null || value === undefined) return undefined;
 
@@ -199,7 +175,7 @@ export function compactDeep(value) {
     return value;
 }
 
-export function mapReleaseRecord({ modeContext, sourceUrl, keyword, release, stats, community }) {
+export function mapReleaseRecord({ modeContext, sourceUrl, keyword, release }) {
     const artists = Array.isArray(release?.primaryArtists)
         ? release.primaryArtists.map((artist) => artist?.displayName || artist?.artist?.name).filter(Boolean)
         : undefined;
@@ -241,7 +217,6 @@ export function mapReleaseRecord({ modeContext, sourceUrl, keyword, release, sta
     const released = typeof release?.released === 'string' ? release.released : undefined;
     const yearMatch = released?.match(/^(\d{4})/);
     const dataQuality = DATA_QUALITY_LABELS[release?.dataQuality];
-    const hasListings = Number(stats?.listingsCount) > 0;
     let discogsUrl;
     if (release?.siteUrl) {
         discogsUrl = release.siteUrl.startsWith('http') ? release.siteUrl : `https://www.discogs.com${release.siteUrl}`;
@@ -264,14 +239,7 @@ export function mapReleaseRecord({ modeContext, sourceUrl, keyword, release, sta
         catno,
         formats,
         format_quantity: formatQuantity,
-        num_for_sale: stats?.listingsCount,
-        lowest_price_value: hasListings ? stats?.priceRangeMin : undefined,
-        lowest_price_currency: hasListings ? stats?.currency : undefined,
         blocked_from_sale: release?.blockedFromSale,
-        community_have: community?.have,
-        community_want: community?.want,
-        community_rating_average: community?.ratingAverage,
-        community_rating_count: community?.ratingCount,
         data_quality: dataQuality,
         release_api_url: release?.discogsId ? `https://api.discogs.com/releases/${release.discogsId}` : undefined,
         discogs_url: discogsUrl,

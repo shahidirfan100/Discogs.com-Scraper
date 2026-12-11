@@ -6,7 +6,6 @@ import {
     buildSearchUrl,
     DEFAULT_MAX_PAGES,
     DEFAULT_RESULTS_WANTED,
-    extractCommunity,
     mapReleaseRecord,
     normalizePositiveInt,
     parseDiscogsMode,
@@ -161,35 +160,9 @@ async function graphql(page, operationName, variables) {
     }
 }
 
-async function fetchShopStats(page, releaseId) {
-    const result = await page.evaluate(async (id) => {
-        const response = await fetch(`/api/shop-page-api/market/release/${id}`, {
-            headers: { accept: 'application/json' },
-        });
-        return { status: response.status, text: await response.text() };
-    }, releaseId);
-
-    if (result.status === 404) return null;
-    if (result.status !== 200) {
-        throw new Error(`Discogs marketplace stats returned HTTP ${result.status} for release ${releaseId}`);
-    }
-
-    try {
-        return JSON.parse(result.text);
-    } catch {
-        return null;
-    }
-}
-
 async function fetchRelease(page, releaseId) {
     const data = await graphql(page, 'InitialReleaseData', { discogsId: releaseId });
     return data?.release || null;
-}
-
-async function fetchCommunity(page, releaseId) {
-    await gotoDiscogs(page, `https://www.discogs.com/release/${releaseId}`);
-    const text = await page.evaluate(() => document.body.innerText);
-    return extractCommunity(text);
 }
 
 async function collectReleaseIds(page) {
@@ -222,7 +195,6 @@ async function fetchSearchIds(page, mode, resultsWanted, maxPages) {
             if (ids.length >= resultsWanted) break;
         }
 
-        log.info(`Search page ${pageNumber}: ${pageIds.length} releases found, ${ids.length} unique so far`);
         if (ids.length === before) break;
     }
 
@@ -249,10 +221,6 @@ async function fetchMasterIds(page, masterId, resultsWanted) {
     return ids.slice(0, resultsWanted);
 }
 
-function shouldDisableHeavyFetches(candidateCount) {
-    return candidateCount > 100;
-}
-
 async function createProxy(proxyInput) {
     if (!proxyInput || !Object.keys(proxyInput).length || proxyInput.useApifyProxy === false) return undefined;
 
@@ -273,17 +241,12 @@ async function run(page, input) {
         keyword,
         results_wanted: resultsWantedRaw = DEFAULT_RESULTS_WANTED,
         max_pages: maxPagesRaw = DEFAULT_MAX_PAGES,
-        fetch_release_details: fetchReleaseDetailsInput = false,
-        fetch_marketplace_stats: fetchMarketplaceStatsInput = false,
     } = input;
 
     const resultsWanted = normalizePositiveInt(resultsWantedRaw, DEFAULT_RESULTS_WANTED);
     const maxPages = normalizePositiveInt(maxPagesRaw, DEFAULT_MAX_PAGES);
     const selectedUrl = pickFirstUrl(input);
     const mode = parseDiscogsMode(selectedUrl, keyword);
-
-    let fetchReleaseDetails = mode.mode === 'release' ? true : Boolean(fetchReleaseDetailsInput);
-    let fetchMarketplaceStats = Boolean(fetchMarketplaceStatsInput);
 
     if (mode.mode === 'release' || mode.mode === 'master') {
         await bootstrap(page);
@@ -303,23 +266,10 @@ async function run(page, input) {
         throw new Error('No releases found for the provided input. Try a different URL or keyword.');
     }
 
-    if (shouldDisableHeavyFetches(uniqueCandidates.length)) {
-        if (fetchReleaseDetails) {
-            fetchReleaseDetails = false;
-            log.warning('Auto-disabled community stats for this large run to keep it within a practical runtime');
-        }
-        if (fetchMarketplaceStats) {
-            fetchMarketplaceStats = false;
-            log.warning('Auto-disabled marketplace stats for this large run to keep it within a practical runtime');
-        }
-    }
-
     log.info(`Resolved ${uniqueCandidates.length} release IDs using mode: ${mode.mode}`);
 
     let pushed = 0;
     let metadataMisses = 0;
-    let statsMisses = 0;
-    let communityMisses = 0;
 
     for (let index = 0; index < uniqueCandidates.length; index++) {
         const releaseId = uniqueCandidates[index];
@@ -327,36 +277,14 @@ async function run(page, input) {
 
         try {
             release = await fetchRelease(page, releaseId);
-        } catch (error) {
+        } catch {
             metadataMisses++;
-            log.warning(`Release ${releaseId} metadata failed: ${error.message}`);
             continue;
         }
 
         if (!release) {
             metadataMisses++;
-            log.warning(`Release ${releaseId} was not returned by Discogs`);
             continue;
-        }
-
-        let stats = null;
-        if (fetchMarketplaceStats) {
-            try {
-                stats = await fetchShopStats(page, releaseId);
-            } catch (error) {
-                statsMisses++;
-                log.warning(`Release ${releaseId} marketplace stats failed: ${error.message}`);
-            }
-        }
-
-        let community = null;
-        if (fetchReleaseDetails) {
-            try {
-                community = await fetchCommunity(page, releaseId);
-            } catch (error) {
-                communityMisses++;
-                log.warning(`Release ${releaseId} community stats failed: ${error.message}`);
-            }
         }
 
         const record = mapReleaseRecord({
@@ -364,21 +292,15 @@ async function run(page, input) {
             sourceUrl: mode.sourceUrl,
             keyword: mode.keyword,
             release,
-            stats,
-            community,
         });
 
         await Dataset.pushData(record);
         pushed++;
-
-        if (pushed % 5 === 0 || index === uniqueCandidates.length - 1) {
-            log.info(`Saved ${pushed}/${uniqueCandidates.length}`);
-        }
     }
 
-    if (metadataMisses > 0) log.info(`Release metadata was unavailable for ${metadataMisses} releases`);
-    if (statsMisses > 0) log.info(`Marketplace stats were unavailable for ${statsMisses} releases`);
-    if (communityMisses > 0) log.info(`Community stats were unavailable for ${communityMisses} releases`);
+    if (metadataMisses > 0) {
+        log.warning(`${metadataMisses} releases could not be loaded`);
+    }
 
     if (pushed === 0) {
         throw new Error('No records were saved. Adjust the URL filters, keyword, or input settings.');

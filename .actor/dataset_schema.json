@@ -1,87 +1,62 @@
 {
-  "actorSpecification": 1,
-  "views": {
-    "overview": {
-      "title": "Overview",
-      "transformation": {
-        "fields": [
-          "query_mode",
-          "release_id",
-          "master_id",
-          "title",
-          "artists",
-          "year",
-          "country",
-          "num_for_sale",
-          "lowest_price_value",
-          "lowest_price_currency",
-          "community_have",
-          "community_want",
-          "discogs_url",
-          "fetched_at"
-        ]
-      },
-      "display": {
-        "component": "table",
-        "properties": {
-          "query_mode": {
-            "label": "Mode",
-            "format": "text"
-          },
-          "release_id": {
-            "label": "Release ID",
-            "format": "number"
-          },
-          "master_id": {
-            "label": "Master ID",
-            "format": "number"
-          },
-          "title": {
-            "label": "Title",
-            "format": "text"
-          },
-          "artists": {
-            "label": "Artists",
-            "format": "array"
-          },
-          "year": {
-            "label": "Year",
-            "format": "number"
-          },
-          "country": {
-            "label": "Country",
-            "format": "text"
-          },
-          "num_for_sale": {
-            "label": "Listings",
-            "format": "number"
-          },
-          "lowest_price_value": {
-            "label": "Lowest Price",
-            "format": "number"
-          },
-          "lowest_price_currency": {
-            "label": "Currency",
-            "format": "text"
-          },
-          "community_have": {
-            "label": "Have",
-            "format": "number"
-          },
-          "community_want": {
-            "label": "Want",
-            "format": "number"
-          },
-          "discogs_url": {
-            "label": "URL",
-            "format": "link"
-          },
-          "fetched_at": {
-            "label": "Fetched",
-            "format": "date"
-          }
+    "actorSpecification": 1,
+    "views": {
+        "overview": {
+            "title": "Overview",
+            "transformation": {
+                "fields": [
+                    "query_mode",
+                    "release_id",
+                    "master_id",
+                    "title",
+                    "artists",
+                    "year",
+                    "country",
+                    "discogs_url",
+                    "fetched_at"
+                ]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "query_mode": {
+                        "label": "Mode",
+                        "format": "text"
+                    },
+                    "release_id": {
+                        "label": "Release ID",
+                        "format": "number"
+                    },
+                    "master_id": {
+                        "label": "Master ID",
+                        "format": "number"
+                    },
+                    "title": {
+                        "label": "Title",
+                        "format": "text"
+                    },
+                    "artists": {
+                        "label": "Artists",
+                        "format": "array"
+                    },
+                    "year": {
+                        "label": "Year",
+                        "format": "number"
+                    },
+                    "country": {
+                        "label": "Country",
+                        "format": "text"
+                    },
+                    "discogs_url": {
+                        "label": "URL",
+                        "format": "link"
+                    },
+                    "fetched_at": {
+                        "label": "Fetched",
+                        "format": "date"
+                    }
+                }
+            }
         }
-      }
     }
-  }
 }
