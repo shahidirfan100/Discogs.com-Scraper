@@ -51,8 +51,11 @@
         "proxyConfiguration": {
             "title": "Proxy configuration",
             "type": "object",
-            "description": "Optional proxy configuration for runs that need a different network route.",
-            "default": {},
+            "description": "Proxy used by the Actor. The default uses Apify Residential proxy so cloud runs can reach Discogs. Set an empty object to run without a proxy.",
+            "default": {
+                "useApifyProxy": true,
+                "apifyProxyGroups": ["RESIDENTIAL"]
+            },
             "editor": "proxy"
         }
     },

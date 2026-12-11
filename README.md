@@ -26,15 +26,15 @@ No Discogs account or API token is required. At least one of `url` or `keyword` 
 
 ## What inputs does it accept?
 
-| Parameter                 | Type    | Required | Default | Description                                                                                                                      |
-| ------------------------- | ------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `url`                     | String  | No       | -       | Discogs URL. Supports release pages, master pages, `/sell/release/{id}`, and `/sell/list` or `/search` URLs with IDs or filters. |
-| `keyword`                 | String  | No       | -       | Search term used when no recognized URL mode is available.                                                                       |
-| `results_wanted`          | Integer | No       | `20`    | Maximum number of unique release records to save. Minimum: `1`.                                                                  |
-| `max_pages`               | Integer | No       | `10`    | Maximum number of result pages to scan. Minimum: `1`.                                                                            |
-| `fetch_release_details`   | Boolean | No       | `false` | Collect community have, want, and rating counts from each release page. Release URL runs enable it automatically.                |
-| `fetch_marketplace_stats` | Boolean | No       | `false` | Collect listing count, lowest price, and currency for each release.                                                              |
-| `proxyConfiguration`      | Object  | No       | -       | Optional proxy configuration for runs that need a different network route.                                                       |
+| Parameter                 | Type    | Required | Default           | Description                                                                                                                      |
+| ------------------------- | ------- | -------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `url`                     | String  | No       | -                 | Discogs URL. Supports release pages, master pages, `/sell/release/{id}`, and `/sell/list` or `/search` URLs with IDs or filters. |
+| `keyword`                 | String  | No       | -                 | Search term used when no recognized URL mode is available.                                                                       |
+| `results_wanted`          | Integer | No       | `20`              | Maximum number of unique release records to save. Minimum: `1`.                                                                  |
+| `max_pages`               | Integer | No       | `10`              | Maximum number of result pages to scan. Minimum: `1`.                                                                            |
+| `fetch_release_details`   | Boolean | No       | `false`           | Collect community have, want, and rating counts from each release page. Release URL runs enable it automatically.                |
+| `fetch_marketplace_stats` | Boolean | No       | `false`           | Collect listing count, lowest price, and currency for each release.                                                              |
+| `proxyConfiguration`      | Object  | No       | Apify Residential | Proxy used for the run. Defaults to Apify Residential so cloud runs can reach the site. Set `{}` to disable.                     |
 
 ### URL search filters
 

@@ -1,0 +1,104 @@
+{
+  "total": 5,
+  "count": 5,
+  "offset": 0,
+  "limit": 10,
+  "desc": false,
+  "items": [
+    {
+      "id": "w886dmLhGI6l5SmLf",
+      "actId": "1IGdscCKx4r36piwZ",
+      "status": "FAILED",
+      "startedAt": "2026-12-11T10:48:52.858Z",
+      "finishedAt": "2026-12-11T10:49:32.331Z",
+      "buildId": "WGGP331RgPRAPxxe8",
+      "buildNumber": "1.0.1",
+      "buildNumberInt": 10000001,
+      "meta": {
+        "origin": "CLI"
+      },
+      "defaultKeyValueStoreId": "BNhPLzdfhXAj6aaAZ",
+      "defaultDatasetId": "9S6V8eSIvCCNpVrSk",
+      "defaultRequestQueueId": "vXY6XYaCTkdoU7FOs",
+      "usageTotalUsd": 0.004482063772617116,
+      "userId": "UpHyNrbQ8BQNTgOvs",
+      "standby": null
+    },
+    {
+      "id": "N3XIETPAUoW25Msew",
+      "actId": "1IGdscCKx4r36piwZ",
+      "status": "FAILED",
+      "startedAt": "2026-12-11T10:49:56.111Z",
+      "finishedAt": "2026-12-11T10:50:01.827Z",
+      "buildId": "WGGP331RgPRAPxxe8",
+      "buildNumber": "1.0.1",
+      "buildNumberInt": 10000001,
+      "meta": {
+        "origin": "CLI"
+      },
+      "defaultKeyValueStoreId": "sglp3y5ibsjRNTwdg",
+      "defaultDatasetId": "WGiS2ouV5Qz5w5dNj",
+      "defaultRequestQueueId": "nwPfXLEJmrA18Pl86",
+      "usageTotalUsd": 0.0036775666005462405,
+      "userId": "UpHyNrbQ8BQNTgOvs",
+      "standby": null
+    },
+    {
+      "id": "3eek5LPKxMruvdscz",
+      "actId": "1IGdscCKx4r36piwZ",
+      "status": "FAILED",
+      "startedAt": "2026-12-11T10:50:46.157Z",
+      "finishedAt": "2026-12-11T10:51:10.925Z",
+      "buildId": "L7dOJY8zoWmHRtTob",
+      "buildNumber": "1.0.2",
+      "buildNumberInt": 10000002,
+      "meta": {
+        "origin": "CLI"
+      },
+      "defaultKeyValueStoreId": "nmkPwkBqjd2XfkYQj",
+      "defaultDatasetId": "ElbbYlLNoo15uNWZg",
+      "defaultRequestQueueId": "vf0lR2c7HZUF0eXAX",
+      "usageTotalUsd": 0.002858915482665101,
+      "userId": "UpHyNrbQ8BQNTgOvs",
+      "standby": null
+    },
+    {
+      "id": "e2FzJAvyYBg9dMtet",
+      "actId": "1IGdscCKx4r36piwZ",
+      "status": "SUCCEEDED",
+      "startedAt": "2026-12-11T10:51:39.955Z",
+      "finishedAt": "2026-12-11T10:52:16.425Z",
+      "buildId": "L7dOJY8zoWmHRtTob",
+      "buildNumber": "1.0.2",
+      "buildNumberInt": 10000002,
+      "meta": {
+        "origin": "CLI"
+      },
+      "defaultKeyValueStoreId": "jKIXN1RrUA658wspo",
+      "defaultDatasetId": "nRUUivPJ3ryO87WpB",
+      "defaultRequestQueueId": "mJJKzkgyqvHbyqddd",
+      "usageTotalUsd": 0.01297814925233192,
+      "userId": "UpHyNrbQ8BQNTgOvs",
+      "standby": null
+    },
+    {
+      "id": "fk4AzX8oWfCRuJ6W4",
+      "actId": "1IGdscCKx4r36piwZ",
+      "status": "SUCCEEDED",
+      "startedAt": "2026-12-11T10:54:27.620Z",
+      "finishedAt": "2026-12-11T10:55:10.668Z",
+      "buildId": "L7dOJY8zoWmHRtTob",
+      "buildNumber": "1.0.2",
+      "buildNumberInt": 10000002,
+      "meta": {
+        "origin": "CLI"
+      },
+      "defaultKeyValueStoreId": "CnfEKINKGiASR2oLF",
+      "defaultDatasetId": "3tQnPIPUJ89LSneTL",
+      "defaultRequestQueueId": "p4DvbdyR5O6iJhfEF",
+      "usageTotalUsd": 0.0029490053334401715,
+      "userId": "UpHyNrbQ8BQNTgOvs",
+      "standby": null
+    }
+  ]
+}

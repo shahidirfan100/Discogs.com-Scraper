@@ -1,0 +1,38 @@
+[{
+  "query_mode": "keyword",
+  "keyword": "nirvana",
+  "release_id": 7445961,
+  "master_id": 42476,
+  "title": "Nirvana",
+  "artists": [
+    "Nirvana"
+  ],
+  "year": 2015,
+  "released": "2015-11-13",
+  "country": "Europe",
+  "genres": [
+    "Rock"
+  ],
+  "styles": [
+    "Grunge",
+    "Alternative Rock"
+  ],
+  "labels": [
+    "DGC",
+    "Sub Pop",
+    "Geffen Records",
+    "Optimal Media GmbH"
+  ],
+  "catno": "0602547378781",
+  "formats": [
+    "Vinyl - LP, Compilation, Reissue - 180 Gram"
+  ],
+  "format_quantity": 1,
+  "blocked_from_sale": false,
+  "release_api_url": "https://api.discogs.com/releases/7445961",
+  "discogs_url": "https://www.discogs.com/release/7445961-Nirvana-Nirvana",
+  "thumb": "https://i.discogs.com/w7JTNpEghFbtBxIFIgn8twjuiQlzqCCs6TQ3NRKKlzc/rs:fit/g:sm/q:40/h:150/w:150/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTc0NDU5/NjEtMTcwNzI0NzI1/NC0zNTIzLmpwZWc.jpeg",
+application/json
+  "cover_image": "https://i.discogs.com/1Xuu3z4R1dmTMv8rh9V1lpyNKW9uFtdGXgGydJWnCt0/rs:fit/g:sm/q:90/h:595/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTc0NDU5/NjEtMTcwNzI0NzI1/NC0zNTIzLmpwZWc.jpeg",
+  "fetched_at": "2026-12-11T10:52:13.627Z"
+}]
